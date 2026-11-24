@@ -188,7 +188,7 @@ import app.gyrolet.mpvrx.ui.player.controls.components.MediaScopesOverlay
 import app.gyrolet.mpvrx.ui.player.controls.components.MultipleSpeedPlayerUpdate
 import app.gyrolet.mpvrx.ui.player.controls.components.ResumeAvailablePlayerUpdate
 import app.gyrolet.mpvrx.ui.player.controls.components.ResumedFromPlayerUpdate
-import app.gyrolet.mpvrx.ui.player.controls.components.SeekPlayerUpdate
+import app.gyrolet.mpvrx.ui.player.controls.components.HorizontalSeekPlayerUpdate
 import app.gyrolet.mpvrx.ui.player.controls.components.SeekbarWithTimers
 import app.gyrolet.mpvrx.ui.player.controls.components.TextPlayerUpdate
 import app.gyrolet.mpvrx.ui.player.controls.components.VolumeSlider
@@ -477,6 +477,12 @@ fun PlayerControls(
   val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
 
   var isSeeking by remember { mutableStateOf(false) }
+  // Only whether a swipe-seek runs matters at this level. Reading the update itself here re-ran the
+  // whole controls tree for every player update.
+  val playerUpdateState = viewModel.playerUpdate.collectAsState()
+  val isHorizontalSeekGesture by remember {
+    derivedStateOf { playerUpdateState.value is PlayerUpdates.HorizontalSeek }
+  }
   // Opening a network item (including link resolution before mpv starts) waits on the network too.
   val openingNetworkStream =
     videoOpenAnimState.isWaitingForVideo &&
@@ -489,7 +495,8 @@ fun PlayerControls(
       } == true
   val bufferingState =
     rememberBufferingState(
-      enabled = showLoadingCircle && !isSeeking,
+      // A swipe-seek scrubs like the seekbar does, so its seeks do not flash the spinner either.
+      enabled = showLoadingCircle && !isSeeking && !isHorizontalSeekGesture,
       sessionState = playbackSessionState,
       openingNetworkStream = openingNetworkStream,
     )
@@ -542,8 +549,8 @@ fun PlayerControls(
     } else {
       Modifier
     }
-  val mpvSeeking by PlaybackSession.propBoolean["seeking"].collectAsStateWithLifecycle()
-  val isPlayerSeeking = isSeeking || (mpvSeeking ?: false)
+  // mpv toggles `seeking` for every seek of a scrub, so only the seekbar that needs it reads it.
+  val mpvSeekingState = PlaybackSession.propBoolean["seeking"].collectAsStateWithLifecycle()
   // mpv can remain "seeking" until its cache refills. Only active scrubbing suppresses the spinner;
   // a real cache wait stays visible even when the controls have faded out.
   val showBufferingIndicator = bufferingState.visible
@@ -742,9 +749,8 @@ fun PlayerControls(
   val areSlidersShown =
     (isBrightnessSliderShown && showBrightnessGestureOverlay) ||
       (isVolumeSliderShown && showVolumeGestureOverlay)
-  val gestureSeekUpdate by viewModel.playerUpdate.collectAsState()
   // The auto-hide timer keeps running through a swipe-seek, even while paused.
-  val isPlayingForAutoHide = paused == false || gestureSeekUpdate is PlayerUpdates.HorizontalSeek
+  val isPlayingForAutoHide = paused == false || isHorizontalSeekGesture
 
   LaunchedEffect(
     controlsShown,
@@ -1095,7 +1101,8 @@ fun PlayerControls(
                 ?.takeIf { it > 0f && !it.isNaN() && !it.isInfinite() && seekbarDuration > 0f }
                 ?.coerceIn(0f, seekbarDuration)
             var stableDemuxerCacheTime by remember { mutableFloatStateOf(currentDemuxerCacheTime ?: 0f) }
-            val isHorizontalSeekOverlayActive = gestureSeekUpdate is PlayerUpdates.HorizontalSeek
+            val isHorizontalSeekOverlayActive = isHorizontalSeekGesture
+            val isPlayerSeeking = isSeeking || (mpvSeekingState.value ?: false)
             LaunchedEffect(showBufferedRange, seekbarDuration, currentDemuxerCacheTime, isPlayerSeeking) {
               when {
                 !showBufferedRange || seekbarDuration <= 0f -> stableDemuxerCacheTime = 0f
@@ -1607,8 +1614,11 @@ fun PlayerControls(
           var updateInteracting by remember(currentPlayerUpdate) { mutableStateOf(false) }
           LaunchedEffect(currentPlayerUpdate, aspectRatio, videoZoom, updateInteracting) {
             if (updateInteracting) return@LaunchedEffect
+            // Held gestures own their chips. A swipe-seek chip lasts as long as the swipe; its
+            // GestureHandler dismisses it shortly after the finger lifts.
             if (currentPlayerUpdate is PlayerUpdates.MultipleSpeed ||
               currentPlayerUpdate is PlayerUpdates.DynamicSpeedControl ||
+              currentPlayerUpdate is PlayerUpdates.HorizontalSeek ||
               currentPlayerUpdate is PlayerUpdates.None
             ) {
               return@LaunchedEffect
@@ -1735,9 +1745,9 @@ fun PlayerControls(
 
                   is PlayerUpdates.HorizontalSeek -> {
                     val seekUpdate = currentPlayerUpdate as PlayerUpdates.HorizontalSeek
-                    SeekPlayerUpdate(
-                      currentTime = seekUpdate.currentTime,
-                      seekDelta = "[${seekUpdate.seekDelta}]",
+                    HorizontalSeekPlayerUpdate(
+                      startPosition = seekUpdate.startPosition,
+                      position = viewModel.precisePosition,
                     )
                   }
 
