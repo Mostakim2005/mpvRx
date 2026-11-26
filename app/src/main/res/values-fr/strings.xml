@@ -3165,4 +3165,5 @@ Veuillez redémarrer l’application pour appliquer toutes les modifications.</s
   <string name="theme_color_primary">Accent principal</string>
   <string name="theme_color_secondary">Accent secondaire</string>
   <string name="theme_color_tertiary">Accent de surbrillance</string>
+  <string name="toast_media_file_missing">Ce fichier n’existe plus ; la liste va être actualisée.</string>
 </resources>

@@ -3146,4 +3146,5 @@ Reinicie o aplicativo para que todas as alterações entrem em vigor.</string>
   <string name="theme_color_primary">Cor de destaque principal</string>
   <string name="theme_color_secondary">Cor de destaque secundária</string>
   <string name="theme_color_tertiary">Cor de realce</string>
+  <string name="toast_media_file_missing">Este arquivo não existe mais; a lista será atualizada.</string>
 </resources>

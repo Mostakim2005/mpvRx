@@ -3248,4 +3248,5 @@
   <string name="theme_color_primary">اللون البارز الرئيسي</string>
   <string name="theme_color_secondary">اللون البارز الثانوي</string>
   <string name="theme_color_tertiary">لون التمييز</string>
+  <string name="toast_media_file_missing">هذا الملف لم يعد موجودًا؛ سيتم تحديث القائمة.</string>
 </resources>

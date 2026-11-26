@@ -3057,4 +3057,5 @@
   <string name="theme_color_primary">मुख्य एक्सेंट</string>
   <string name="theme_color_secondary">दूसरा एक्सेंट</string>
   <string name="theme_color_tertiary">उभारने वाला एक्सेंट</string>
+  <string name="toast_media_file_missing">यह फ़ाइल अब मौजूद नहीं है; सूची रीफ़्रेश होगी।</string>
 </resources>

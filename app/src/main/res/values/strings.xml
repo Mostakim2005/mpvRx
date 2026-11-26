@@ -3393,4 +3393,5 @@
   <string name="vault_data_manager_deleted_toast">Permanently deleted %1$d item(s)</string>
   <string name="player_portrait_cap_fmt">Video %1$d%%</string>
   <string name="player_quick_seek_desc">Seek %1$s</string>
+  <string name="toast_media_file_missing">This file no longer exists; the list will refresh.</string>
 </resources>

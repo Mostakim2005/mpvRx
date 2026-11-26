@@ -3151,4 +3151,5 @@ Reinicia la aplicación para que se apliquen todos los cambios.</string>
   <string name="theme_color_tertiary_fixed_dim">Acento de realce suave atenuado</string>
   <string name="theme_color_on_tertiary_fixed">Texto sobre el acento de realce suave</string>
   <string name="theme_color_on_tertiary_fixed_variant">Texto tenue sobre el acento de realce suave</string>
+  <string name="toast_media_file_missing">Este archivo ya no existe; la lista se actualizará.</string>
 </resources>

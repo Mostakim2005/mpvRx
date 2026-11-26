@@ -3146,4 +3146,5 @@ Bitte starten Sie die App neu, damit alle Änderungen wirksam werden.</string>
   <string name="theme_color_primary">Hauptakzent</string>
   <string name="theme_color_secondary">Nebenakzent</string>
   <string name="theme_color_tertiary">Hervorhebungsakzent</string>
+  <string name="toast_media_file_missing">Diese Datei existiert nicht mehr; die Liste wird aktualisiert.</string>
 </resources>

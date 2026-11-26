@@ -3124,4 +3124,5 @@
   <string name="theme_color_primary">メインアクセント</string>
   <string name="theme_color_secondary">サブアクセント</string>
   <string name="theme_color_tertiary">ハイライトアクセント</string>
+  <string name="toast_media_file_missing">このファイルは存在しません。一覧を更新します。</string>
 </resources>

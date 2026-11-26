@@ -3127,4 +3127,5 @@
   <string name="theme_color_primary">Основний акцент</string>
   <string name="theme_color_secondary">Другорядний акцент</string>
   <string name="theme_color_tertiary">Акцент виділення</string>
+  <string name="toast_media_file_missing">Цей файл більше не існує; список буде оновлено.</string>
 </resources>

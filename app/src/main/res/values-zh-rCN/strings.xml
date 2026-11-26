@@ -3124,4 +3124,5 @@
   <string name="theme_color_primary">主强调色</string>
   <string name="theme_color_secondary">次强调色</string>
   <string name="theme_color_tertiary">高亮强调色</string>
+  <string name="toast_media_file_missing">此文件已不存在，列表将刷新。</string>
 </resources>
