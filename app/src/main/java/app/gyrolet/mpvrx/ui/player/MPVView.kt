@@ -240,7 +240,7 @@ class MPVView(
     lastRequestedFrameRate = Float.NaN
     if (isSurfaceReady || PlaybackSession.state.value.surfaceAttached) {
       isSurfaceReady = false
-      PlaybackSession.unbindSurface(this)
+      PlaybackSession.unbindSurface(this, teardown = isExiting)
     }
   }
 
@@ -796,7 +796,7 @@ class MPVView(
     surfaceAttachmentGeneration++
     isSurfaceReady = false
     lastRequestedFrameRate = Float.NaN
-    if (renderCallbacksEnabled) PlaybackSession.unbindSurface(this)
+    if (renderCallbacksEnabled) PlaybackSession.unbindSurface(this, teardown = isExiting)
   }
 
   /**
