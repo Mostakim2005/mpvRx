@@ -107,7 +107,6 @@ fun ChaptersSheet(
   bookmarkTags: (PlaybackBookmarkEntity) -> List<String> = { emptyList() },
   itemActions: @Composable (Segment) -> Unit = {},
 ) {
-  val listState = rememberLazyListState()
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
   val haptics = rememberAppHaptics()
@@ -123,8 +122,10 @@ fun ChaptersSheet(
       ?: selectedBookmarkId?.let { id -> bookmarks.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
       ?: chapterScrollIndex
 
-  // Scroll once on sheet open so browsing up/down is never interrupted by playback progress ticks.
-  var didInitialScroll by remember { mutableStateOf(false) }
+  // Playback updates the highlight, not the scroll position of an open sheet.
+  val initialSyncIndex = remember { resolvedSyncIndex.coerceAtLeast(0) }
+  val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialSyncIndex)
+  var didInitialScroll by remember { mutableStateOf(bookmarks.isNotEmpty() || chapters.isNotEmpty()) }
   LaunchedEffect(bookmarks.size, chapters.size) {
     if (!didInitialScroll && (bookmarks.isNotEmpty() || chapters.isNotEmpty())) {
       if (resolvedSyncIndex >= 0) {
