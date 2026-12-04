@@ -144,7 +144,7 @@ object LibrariesScreen : Screen {
         }
         // Group by license without losing the alphabetical order within each group.
         libraries.groupBy { it.license }.toSortedMap().forEach { (license, group) ->
-          item(key = "license_$license") {
+          item(key = "license_$license", contentType = "license_header") {
             Row(
               modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 20.dp, bottom = 8.dp)
                 .semantics { heading() },
@@ -165,7 +165,11 @@ object LibrariesScreen : Screen {
               )
             }
           }
-          itemsIndexed(group, key = { _, library -> library.artifact }) { index, library ->
+          itemsIndexed(
+            group,
+            key = { _, library -> library.artifact },
+            contentType = { _, _ -> "library" },
+          ) { index, library ->
             Surface(
               onClick = {
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, library.url.toUri())) }

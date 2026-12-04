@@ -333,7 +333,11 @@ fun FolderPickerDialog(
         ) {
           if (showStorageRoot) {
             // Show storage volumes
-            items(storageVolumes, key = { "volume:${StorageVolumeUtils.getVolumePath(it) ?: it.toString()}" }) { volume ->
+            items(
+              storageVolumes,
+              key = { "volume:${StorageVolumeUtils.getVolumePath(it) ?: it.toString()}" },
+              contentType = { "volume" },
+            ) { volume ->
               val volumePath = StorageVolumeUtils.getVolumePath(volume)
               if (volumePath != null) {
                 StorageVolumeItem(
@@ -360,7 +364,7 @@ fun FolderPickerDialog(
             }
           } else {
             // Show folders
-            items(folders, key = { "folder:${it.absolutePath}" }) { folder ->
+            items(folders, key = { "folder:${it.absolutePath}" }, contentType = { "folder" }) { folder ->
               FolderItem(
                 folder = folder,
                 onClick = { selectedPath = folder.absolutePath },
@@ -393,6 +397,17 @@ fun FolderPickerDialog(
                   modifier = Modifier.padding(16.dp),
                 )
               }
+                        app.gyrolet.mpvrx.R.string.ui_no_subfolders
+                      } else {
+                        app.gyrolet.mpvrx.R.string.generic_no_matching_options
+                      },
+                    ),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+              )
+>>>>>>> 5a4780cd (perf(compose): keep playback ticks, scrolling and copy progress out of composition)
             }
           }
         }

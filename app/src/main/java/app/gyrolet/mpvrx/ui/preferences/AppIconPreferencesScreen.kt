@@ -473,33 +473,32 @@ private fun IconBuilder(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
       ) { page ->
         val background = backgrounds[page]
-        val distance = abs(page - pager.currentPage - pager.currentPageOffsetFraction).coerceAtMost(2f)
         val label = stringResource(background.label)
         val selected = !customBackground && background == pending.background
         Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-              val factor = if (reduceMotion) 1f else 1f - 0.18f * distance
-              scaleX = factor
-              scaleY = factor
-              alpha = 1f - 0.25f * distance
-            }
-            .clip(RoundedCornerShape(24.dp))
-            .selectable(selected = selected, role = Role.RadioButton) {
-              onCustomBackground(false)
-              scope.launch {
-                if (reduceMotion) pager.scrollToPage(page) else pager.animateScrollToPage(page)
-              }
-            }
-            .semantics { contentDescription = label }
-            .padding(4.dp)
-            .border(
-              width = 2.dp,
-              color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-              shape = RoundedCornerShape(20.dp),
-            )
-            .padding(4.dp),
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .graphicsLayer {
+                // Read the scroll position while drawing so paging does not recompose every swatch.
+                val distance = abs(page - pager.currentPage - pager.currentPageOffsetFraction).coerceAtMost(2f)
+                val factor = if (reduceMotion) 1f else 1f - 0.18f * distance
+                scaleX = factor
+                scaleY = factor
+                alpha = 1f - 0.25f * distance
+              }.clip(RoundedCornerShape(24.dp))
+              .selectable(selected = selected, role = Role.RadioButton) {
+                onCustomBackground(false)
+                scope.launch {
+                  if (reduceMotion) pager.scrollToPage(page) else pager.animateScrollToPage(page)
+                }
+              }.semantics { contentDescription = label }
+              .padding(4.dp)
+              .border(
+                width = 2.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(20.dp),
+              ).padding(4.dp),
           contentAlignment = Alignment.Center,
         ) {
           IconPreview(background, LauncherIcon.resolve(background, pending.mark).mark, swatch)

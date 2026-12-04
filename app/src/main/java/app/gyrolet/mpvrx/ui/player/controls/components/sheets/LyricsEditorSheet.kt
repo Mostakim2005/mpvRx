@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -275,7 +276,7 @@ fun LyricsEditorSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
   var optionsExpanded by remember { mutableStateOf(false) }
   val editState by viewModel.lyricsEditUiState.collectAsState()
   val playback by PlaybackSession.state.collectAsStateWithLifecycle()
-  val rawPosition by viewModel.precisePosition.collectAsStateWithLifecycle()
+  val rawPosition = viewModel.precisePosition.collectAsStateWithLifecycle()
   val paused by PlaybackSession.propBoolean["pause"].collectAsState()
   val speed by PlaybackSession.propFloat["speed"].collectAsState()
   val seekable by PlaybackSession.propBoolean["seekable"].collectAsState()
@@ -287,16 +288,22 @@ fun LyricsEditorSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
   val changed = remember(draft, initialDraft) { !draft.hasSameContent(initialDraft) }
   val sameTrack = viewModel.isLyricsEditTrackCurrent(target)
   val playbackReady = playback.phase in setOf(PlaybackPhase.READY, PlaybackPhase.BACKGROUND)
-  val canTime = sameTrack && playbackReady && rawPosition.isFinite() && !editState.isSaving
-  val positionMs by rememberSmoothedPositionMs(
-    rawPositionMs = if (rawPosition.isFinite()) (rawPosition * 1000.0).roundToLong().coerceAtLeast(0) else 0,
-    isPlaying = paused == false && playbackReady,
-    speed = speed ?: 1f,
-  )
+  val positionFinite by remember(rawPosition) { derivedStateOf { rawPosition.value.isFinite() } }
+  val canTime = sameTrack && playbackReady && positionFinite && !editState.isSaving
+  val positionMs =
+    rememberSmoothedPositionMs(
+      rawPositionMs = {
+        val seconds = rawPosition.value
+        if (seconds.isFinite()) (seconds * 1000.0).roundToLong().coerceAtLeast(0) else 0
+      },
+      isPlaying = paused == false && playbackReady,
+      speed = speed ?: 1f,
+    )
   val singingLine by remember(draft, sameTrack) {
     derivedStateOf {
       if (sameTrack) {
-        draft.lines.indexOfLast { line -> line.timeMs?.let { it <= positionMs } == true }
+        val position = positionMs.value
+        draft.lines.indexOfLast { line -> line.timeMs?.let { it <= position } == true }
       } else {
         -1
       }
@@ -564,10 +571,7 @@ fun LyricsEditorSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
               contentDescription = stringResource(if (paused == false) R.string.audiobook_pause else R.string.ui_play),
             )
           }
-          Text(
-            LyricsDraft.formatTime(positionMs.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()),
-            style = MaterialTheme.typography.titleMedium,
-          )
+          LyricsEditorPositionText(positionMs)
           Spacer(Modifier.weight(1f))
           IconButton(
             enabled = !editState.isSaving,
@@ -610,7 +614,7 @@ fun LyricsEditorSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
             enabled = canTime,
             onClick = {
               if (viewModel.isLyricsEditTrackCurrent(target)) {
-                val time = ((positionMs + 5) / 10 * 10).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+                val time = ((positionMs.value + 5) / 10 * 10).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
                 viewModel.lyricsEditDraft.update { it.setTime(selected, time) }
                 if (selected < viewModel.lyricsEditDraft.value.lines.lastIndex) selected++
                 validationError = null
@@ -776,6 +780,15 @@ fun LyricsEditorSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
       },
     )
   }
+}
+
+/** Ticks every frame during playback, so only this text recomposes rather than the whole editor. */
+@Composable
+private fun LyricsEditorPositionText(positionMs: State<Long>) {
+  Text(
+    LyricsDraft.formatTime(positionMs.value.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()),
+    style = MaterialTheme.typography.titleMedium,
+  )
 }
 
 @androidx.annotation.StringRes

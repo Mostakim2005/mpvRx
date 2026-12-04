@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -423,6 +424,7 @@ data object SecureFolderScreen : Screen {
                 },
               label = "scrollbarAlpha",
             )
+            val scrollbarShown by remember { derivedStateOf { scrollbarAlpha > 0.01f } }
 
             if (mediaLayoutMode == MediaLayoutMode.GRID) {
               Box(modifier = Modifier.fillMaxSize()) {
@@ -473,7 +475,7 @@ data object SecureFolderScreen : Screen {
                   }
                 }
 
-                if (hasEnoughItems && scrollbarAlpha > 0.01f) {
+                if (hasEnoughItems && scrollbarShown) {
                   ExpressiveScrollBar(
                     gridState = gridState,
                     dragLabelProvider = { index ->
@@ -530,7 +532,7 @@ data object SecureFolderScreen : Screen {
                   }
                 }
 
-                if (hasEnoughItems && scrollbarAlpha > 0.01f) {
+                if (hasEnoughItems && scrollbarShown) {
                   ExpressiveScrollBar(
                     listState = listState,
                     dragLabelProvider = { index ->

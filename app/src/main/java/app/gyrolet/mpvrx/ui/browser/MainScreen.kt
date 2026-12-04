@@ -119,6 +119,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
@@ -1050,15 +1052,27 @@ internal fun ExpressivePillNavigationBar(
     label = "navigation_labels",
   )
   val dockProgress = NavigationBarState.dockProgress
-  val standaloneCorner = (48.dp + labelHeight * labelFraction) / 2f
-  val joiningCorner = standaloneCorner * (1f - dockProgress) + NavigationBarState.connectedDockCorner * dockProgress
-  val outsideCorner = standaloneCorner * (1f - dockProgress) + 20.dp * dockProgress
-  val navigationShape = if (dockProgress <= 0f) CircleShape else RoundedCornerShape(
-    topStart = joiningCorner,
-    topEnd = joiningCorner,
-    bottomEnd = outsideCorner,
-    bottomStart = outsideCorner,
-  )
+  // Labels animate on every scroll reversal, so their fraction is read while measuring and drawing.
+  // The shape needs it only part way through docking, which keeps scrolling from recomposing the bar.
+  val navigationShape =
+    remember(labelHeight) {
+      derivedStateOf {
+        val dock = NavigationBarState.dockProgress
+        if (dock <= 0f) {
+          CircleShape
+        } else {
+          val standaloneCorner = (48.dp + labelHeight * labelFraction) / 2f
+          val joiningCorner = standaloneCorner * (1f - dock) + NavigationBarState.connectedDockCorner * dock
+          val outsideCorner = standaloneCorner * (1f - dock) + 20.dp * dock
+          RoundedCornerShape(
+            topStart = joiningCorner,
+            topEnd = joiningCorner,
+            bottomEnd = outsideCorner,
+            bottomStart = outsideCorner,
+          )
+        }
+      }
+    }.value
   LaunchedEffect(selectedTab) { NavigationBarState.expandNavLabels() }
   LaunchedEffect(selectedIndex, motion, reducedMotion) {
     if (reducedMotion) motion.snapTo(visualIndex(selectedIndex)) else motion.select(visualIndex(selectedIndex))
@@ -1109,7 +1123,7 @@ internal fun ExpressivePillNavigationBar(
                 Box(Modifier.size(iconSize).graphicsLayer { translationY = 2.dp.toPx() * labelFraction }) {
                   MainTabIcon(tab, contentColor, null, iconSize)
                 }
-                Box(Modifier.height(labelHeight * labelFraction).fillMaxWidth().clipToBounds().graphicsLayer { alpha = labelFraction }) {
+                Box(Modifier.animatedHeight { labelHeight * labelFraction }.fillMaxWidth().clipToBounds().graphicsLayer { alpha = labelFraction }) {
                 Text(
                   text = label,
                   style = if (active) activeLabelStyle else labelStyle,
@@ -1132,7 +1146,7 @@ internal fun ExpressivePillNavigationBar(
     modifier
       .widthIn(max = NavigationBarState.navigationPillMaxWidth)
       .fillMaxWidth()
-      .height(48.dp + labelHeight * labelFraction)
+      .animatedHeight { 48.dp + labelHeight * labelFraction }
       .onSizeChanged { motion.resize(it.width / density.density, it.height / density.density) }
       .onGloballyPositioned { coordinates ->
         // The outer layout fills the screen; measure the real pill for mini-player clearance.
@@ -1283,6 +1297,14 @@ internal fun ExpressivePillNavigationBar(
     }
   }
 }
+
+/** An exact height that may change every frame: [height] is read while measuring, not composing. */
+private fun Modifier.animatedHeight(height: () -> Dp): Modifier =
+  layout { measurable, constraints ->
+    val heightPx = constraints.constrainHeight(height().roundToPx())
+    val placeable = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+  }
 
 @Composable
 internal fun mainNavigationLabel(tab: MainScreen.MainTab): String =

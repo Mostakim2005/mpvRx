@@ -114,7 +114,7 @@ fun ZoomableImage(
                 .rotate(rotationDegrees),
           ) {
             Image(
-              bitmap = bitmap.asImageBitmap(),
+              bitmap = remember(bitmap) { bitmap.asImageBitmap() },
               contentDescription = null,
               modifier = Modifier.fillMaxSize(),
               contentScale = ContentScale.Fit,

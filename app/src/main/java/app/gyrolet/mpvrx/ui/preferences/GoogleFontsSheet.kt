@@ -193,7 +193,7 @@ internal fun GoogleFontsSheet(
             )
           }
         } else {
-          items(installedFonts, key = { font -> "installed:${font.appFamily}" }) { font ->
+          items(installedFonts, key = { font -> "installed:${font.appFamily}" }, contentType = { "font" }) { font ->
             AppFontRow(
               title = font.family,
               subtitle = catalogByFamily[font.appFamily]?.category ?: stringResource(R.string.app_font_downloaded),
@@ -261,7 +261,7 @@ internal fun GoogleFontsSheet(
             }
           }
           else -> {
-            items(filteredFonts, key = GoogleFontFamily::family) { font ->
+            items(filteredFonts, key = GoogleFontFamily::family, contentType = { "font" }) { font ->
               AppFontRow(
                 title = font.family,
                 subtitle = font.category,

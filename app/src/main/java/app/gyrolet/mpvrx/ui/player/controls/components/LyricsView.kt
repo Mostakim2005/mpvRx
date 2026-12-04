@@ -68,6 +68,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import androidx.compose.ui.Alignment
@@ -80,11 +82,8 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-<<<<<<< HEAD
 import androidx.compose.ui.graphics.Shadow
-=======
 import androidx.compose.ui.graphics.TileMode
->>>>>>> a483ba92 (perf(compose): defer per-frame animation reads and stabilize playlist rows)
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -142,7 +141,7 @@ fun LyricsView(
   val state by viewModel.lyricsUiState.collectAsState()
   val playbackState by PlaybackSession.state.collectAsState()
   val isAudiobook = playbackState.currentItem?.audiobook != null
-  val precisePosition by viewModel.precisePosition.collectAsState()
+  val precisePosition = viewModel.precisePosition.collectAsState()
   val listState = rememberLazyListState()
   val density = LocalDensity.current
   var lyricsViewportPx by remember { mutableIntStateOf(0) }
@@ -152,13 +151,16 @@ fun LyricsView(
   var showTranslateDialogLocal by remember { mutableStateOf(false) }
   val openTranslateSheet: () -> Unit = onOpenTranslateSheet ?: { showTranslateDialogLocal = true }
 
-  val currentPosMs = remember(precisePosition, state.syncOffsetMs) {
-    (precisePosition * 1000).toLong() + state.syncOffsetMs
-  }
   val paused by PlaybackSession.propBoolean["pause"].collectAsState()
   val playbackSpeed by PlaybackSession.propFloat["speed"].collectAsState()
+  val syncOffsetMs = state.syncOffsetMs
   // Position polls arrive every 50-500ms; per-letter animation needs a per-frame clock.
-  val smoothPositionMs = rememberSmoothedPositionMs(currentPosMs, paused == false, playbackSpeed ?: 1f)
+  val smoothPositionMs =
+    rememberSmoothedPositionMs(
+      rawPositionMs = { (precisePosition.value * 1000).toLong() + syncOffsetMs },
+      isPlaying = paused == false,
+      speed = playbackSpeed ?: 1f,
+    )
 
   // Keep the active lyric centered without snapping as playback advances.
   LaunchedEffect(state.activeLineIndex, isLyricsFullscreen, lyricsViewportPx, state.lyrics) {
@@ -1006,28 +1008,26 @@ private fun SyncOffsetButton(
  * Interpolates the polled playback position with the display frame clock so letter reveals stay
  * fluid between position updates. Backward jumps (seeks) snap; forward extrapolation is capped so
  * a stalled poll cannot run ahead.
+ *
+ * [rawPositionMs] is read only inside effects, so position polls do not recompose the caller.
  */
 @Composable
 internal fun rememberSmoothedPositionMs(
-  rawPositionMs: Long,
+  rawPositionMs: () -> Long,
   isPlaying: Boolean,
   speed: Float,
 ): State<Long> {
-  val smoothed = remember { mutableLongStateOf(rawPositionMs) }
-  val latestRawPositionMs by rememberUpdatedState(rawPositionMs)
-
-  LaunchedEffect(rawPositionMs, isPlaying) {
-    if (!isPlaying) smoothed.longValue = rawPositionMs
-  }
+  val currentRawPositionMs by rememberUpdatedState(rawPositionMs)
+  val smoothed = remember { mutableLongStateOf(Snapshot.withoutReadObservation(rawPositionMs)) }
 
   LaunchedEffect(isPlaying, speed) {
     val playbackRate = speed.coerceIn(0.1f, 8f).toDouble()
     if (!isPlaying) {
-      smoothed.longValue = latestRawPositionMs
+      snapshotFlow { currentRawPositionMs() }.collect { smoothed.longValue = it }
       return@LaunchedEffect
     }
 
-    var observedRawMs = latestRawPositionMs
+    var observedRawMs = currentRawPositionMs()
     var anchorRawMs = observedRawMs.toDouble()
     var renderedMs =
       if (abs(smoothed.longValue - observedRawMs) > 400L) {
@@ -1047,7 +1047,7 @@ internal fun rememberSmoothedPositionMs(
           return@withFrameNanos
         }
 
-        val rawMs = latestRawPositionMs
+        val rawMs = currentRawPositionMs()
         var snappedToPoll = false
         if (rawMs != observedRawMs) {
           val anchorElapsedMs = (frameNanos - anchorFrameNanos) / 1_000_000.0
