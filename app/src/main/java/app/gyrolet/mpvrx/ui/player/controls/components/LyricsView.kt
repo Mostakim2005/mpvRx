@@ -72,16 +72,19 @@ import androidx.compose.runtime.withFrameNanos
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+<<<<<<< HEAD
 import androidx.compose.ui.graphics.Shadow
+=======
+import androidx.compose.ui.graphics.TileMode
+>>>>>>> a483ba92 (perf(compose): defer per-frame animation reads and stabilize playlist rows)
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -487,39 +490,39 @@ fun LyricsView(
                 )
 
                 Column(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                      if (lineBlur > 0.dp) {
-                        Modifier.blur(
-                          lineBlur,
-                          edgeTreatment = BlurredEdgeTreatment(RoundedCornerShape(8.dp)),
-                        )
-                      } else {
-                        Modifier
-                      },
-                    )
-                    .graphicsLayer {
-                      alpha = lineAlpha
-                      scaleX = lineScale
-                      scaleY = lineScale
-                      transformOrigin =
-                        TransformOrigin(
-                          when {
-                            !hasDuet -> 0.5f
-                            line.alignEnd -> 1f
-                            else -> 0f
-                          },
-                          0.5f,
-                        )
-                    }
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                      onTap?.invoke()
-                      val targetSeconds = line.time / 1000f
-                      PlaybackSession.command("seek", targetSeconds.toString(), "absolute+exact")
-                    }
-                    .padding(vertical = 4.dp, horizontal = 6.dp),
+                  modifier =
+                    Modifier
+                      .fillMaxWidth()
+                      // The same layer Modifier.blur builds for a shaped edge, but reading the
+                      // animated radius while drawing so neighbouring lines do not recompose.
+                      .graphicsLayer {
+                        val blurPx = lineBlur.toPx()
+                        if (blurPx > 0f) {
+                          renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
+                          shape = RoundedCornerShape(8.dp)
+                          clip = true
+                        }
+                      }.graphicsLayer {
+                        alpha = lineAlpha
+                        scaleX = lineScale
+                        scaleY = lineScale
+                        transformOrigin =
+                          TransformOrigin(
+                            when {
+                              !hasDuet -> 0.5f
+                              line.alignEnd -> 1f
+                              else -> 0f
+                            },
+                            0.5f,
+                          )
+                      }.clip(RoundedCornerShape(8.dp))
+                      .clickable {
+                        onTap?.invoke()
+                        if (!isLyricsFullscreen) {
+                          val targetSeconds = line.time / 1000f
+                          PlaybackSession.command("seek", targetSeconds.toString(), "absolute+exact")
+                        }
+                      }.padding(vertical = 4.dp, horizontal = 6.dp),
                   horizontalAlignment = rowAlignment,
                 ) {
                   if (leadLit && !isBlankLine && !line.words.isNullOrEmpty()) {

@@ -75,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -227,9 +228,9 @@ fun PlayerSheet(
   Box(
     modifier =
       Modifier
-        .fillMaxSize()
-        .background(Color.Black.copy(alpha))
-        // Before clickable so it targets the scrim's own focus node, not the sheet's descendants.
+        .matchParentSize()
+        // Read the fading scrim while drawing so opening a sheet does not recompose this host.
+        .drawBehind { drawRect(Color.Black.copy(alpha)) }
         .focusProperties { canFocus = false }
         .clickable(
           interactionSource = remember { MutableInteractionSource() },

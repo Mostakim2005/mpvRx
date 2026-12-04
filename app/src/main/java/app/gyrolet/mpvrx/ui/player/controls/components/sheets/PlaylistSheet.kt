@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,6 +54,7 @@ import androidx.compose.ui.Modifier
 import app.gyrolet.mpvrx.ui.utils.ReorderFeedback
 import app.gyrolet.mpvrx.ui.utils.rememberReorderFeedback
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -123,6 +125,9 @@ fun PlaylistItem.toVideo(): Video {
   )
 }
 
+// Every field is a read-only value (Uri is immutable), so rows whose item is unchanged skip
+// recomposition when the queue is republished with copied items.
+@Immutable
 data class PlaylistItem(
   val uri: Uri,
   val title: String,
@@ -1095,8 +1100,9 @@ fun LoadingChip(
         .width(width)
         .height(height)
         .clip(RoundedCornerShape(4.dp))
-        .background(
-          brush =
+        // Read the sweep while drawing so the chip redraws each frame without recomposing.
+        .drawBehind {
+          drawRect(
             Brush.linearGradient(
               colors =
                 listOf(
@@ -1107,7 +1113,8 @@ fun LoadingChip(
               start = Offset(shimmerTranslate.value - 200f, 0f),
               end = Offset(shimmerTranslate.value, 0f),
             ),
-        ),
+          )
+        },
   )
 }
 
