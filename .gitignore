@@ -67,6 +67,10 @@ captures/
 # =========================
 .DS_Store
 
+# CI failure reports and temporary logs
+.ci-logs/
+.ci-report/
+
 # =========================
 # Windows
 # =========================

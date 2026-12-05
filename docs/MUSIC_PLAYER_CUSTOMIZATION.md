@@ -1,5 +1,5 @@
 # Music Player Customization & Enhancement Suite (`MUSIC_PLAYER_CUSTOMIZATION.md`)
-> **1-Line Summary:** Comprehensive engineering analysis, UI architecture, and implementation blueprint for music player customization: metadata/tag editing, multi-source lyrics syncing, video-in-artwork playback, and integrated media downloading.
+Comprehensive engineering analysis, UI architecture, and implementation blueprint for music player customization: metadata/tag editing, multi-source lyrics syncing, video-in-artwork playback, and integrated media downloading.
 
 ## 1. Overview & Capabilities Matrix
 
@@ -17,8 +17,8 @@ The mpvRx Music Player combines the native audio decoding engine of `libmpv` wit
 
 ## 2. Core Customization Subsystems
 
-### [CUSTOM: Metadata-And-Tag-Editor] | Aliases: id3 tag editor, music metadata, edit album art, song tags
-> **1-Line Summary:** In-place audio file metadata editor allowing users to modify ID3v2, Vorbis Comments, and MP4 atoms with live artwork embedding.
+### Metadata And Tag Editor
+In-place audio file metadata editor allowing users to modify ID3v2, Vorbis Comments, and MP4 atoms with live artwork embedding.
 * **User Intention:** Fix incorrect song titles, artist names, album titles, track numbers, and missing album art directly from the now-playing screen.
 * **Fields Supported:**
   * Song Title (`TIT2` / `TITLE`)
@@ -38,8 +38,8 @@ The mpvRx Music Player combines the native audio decoding engine of `libmpv` wit
 
 ---
 
-### [CUSTOM: Multi-Source-Lyrics-And-Sync-Offset] | Aliases: search lyrics, lrclib, musixmatch, sync lyrics, offset lrc
-> **1-Line Summary:** Multi-provider lyrics engine that searches LRCLIB, Musixmatch, and Genius, caches synchronized LRC timestamps, and provides ±100ms offset tuning.
+### Multi Source Lyrics And Sync Offset
+Multi-provider lyrics engine that searches LRCLIB, Musixmatch, and Genius, caches synchronized LRC timestamps, and provides ±100ms offset tuning.
 * **User Intention:** Automatically locate synchronized line-by-line lyrics. If lyrics are slightly early or late, tap a quick offset button (`+100ms` / `-100ms`) to align perfectly.
 * **How It Works:**
   1. **Provider Cascade:**
@@ -59,8 +59,8 @@ The mpvRx Music Player combines the native audio decoding engine of `libmpv` wit
 
 ---
 
-### [CUSTOM: Audio-Video-Artwork-Toggle] | Aliases: music video toggle, video in artwork, play music video
-> **1-Line Summary:** Toggles the artwork viewport between static album cover art and live mpv video playback when a music video file or stream is present.
+### Audio Video Artwork Toggle
+Toggles the artwork viewport between static album cover art and live mpv video playback when a music video file or stream is present.
 * **User Intention:** When playing a song that has an accompanying music video, tap a single button (`🖼️ Art` ⇄ `🎬 Video`) to watch the video directly in the music player without switching activities.
 * **How It Works:**
   * When `mediaFile` contains both audio and video tracks, or when an associated `.mp4` is found in the video storage folder:
@@ -75,8 +75,8 @@ The mpvRx Music Player combines the native audio decoding engine of `libmpv` wit
 
 ---
 
-### [CUSTOM: Integrated-Media-Downloader-And-Databasing] | Aliases: download music, yt-dlp android, database downloaded music, download queue
-> **1-Line Summary:** Background downloader powered by `yt-dlp` allowing one-tap download of high-quality audio or video, automatic ID3 tag injection, and registration in the local Room library.
+### Integrated Media Downloader And Databasing
+Background downloader powered by `yt-dlp` allowing one-tap download of high-quality audio or video, automatic ID3 tag injection, and registration in the local Room library.
 * **User Intention:** Paste a video or music link (or share to mpvRx), select Audio (Opus 160k / MP3 320k) or Video (720p / 1080p), and have it downloaded and organized into the music library automatically.
 * **Download Pipeline Diagram:**
 ```mermaid
@@ -118,8 +118,8 @@ data class MusicTrackEntity(
 
 ---
 
-### [CUSTOM: Music-Layout-Visibility-Menu] | Aliases: hide music regions, show music layout, music layout editor, compact music player
-> **1-Line Summary:** Gives the music player the same per-region visibility menu the video player already has, so artwork, lyrics, seek/time, transport, and the utility bar can each be hidden per orientation.
+### Music Layout Visibility Menu
+Gives the music player the same per-region visibility menu the video player already has, so artwork, lyrics, seek/time, transport, and the utility bar can each be hidden per orientation.
 * **User Intention:** Match the video player's layout customization: users who want a wall-of-lyrics view hide the artwork; users who want a compact dock hide the lyrics and utility bar. Every region toggle is independent, remembered separately for portrait and landscape, and applies without restarting playback.
 * **Visual / UI Behavior:**
   * **Menu Entry:** A `Layout` action in the music player's overflow opens a region checklist, mirroring `ControlRegion` in the video editor.

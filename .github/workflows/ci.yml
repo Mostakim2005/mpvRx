@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Prepare CI log directory
+        shell: bash
+        run: mkdir -p .ci-logs
+
+      - name: Structure, UTF-8 & Hygiene Checks
+        shell: bash
+        run: |
+          set -eo pipefail
+          echo "FAILED" > .ci-logs/09-structure-docs.status
+          PYTHON_BIN=$(command -v python3 || command -v python)
+          "$PYTHON_BIN" scripts/validate-repo.py 2>&1 | tee .ci-logs/09-structure-docs.log
+          echo "PASSED" > .ci-logs/09-structure-docs.status
+
+      - name: Doc & Tag Staleness Advisory (Non-Blocking)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release'
+        shell: bash
+        run: |
+          PYTHON_BIN=$(command -v python3 || command -v python)
+          "$PYTHON_BIN" - <<'PY' || true
+          import pathlib, subprocess
+          def git(*args):
+              return subprocess.run(["git", *args], capture_output=True, text=True, check=False).stdout.strip()
+          last_doc = git("log", "-n", "1", "--format=%H", "--", "docs/", "README.md", "AGENTS.md")
+          n = int(git("rev-list", "--count", f"{last_doc}..HEAD") or 0) if last_doc else int(git("rev-list", "--count", "HEAD") or 0)
+          if n > 0:
+              print(f"::warning::Release tag bumped with {n} commit(s) since last docs/ update. Consider running repo-sync.")
+          else:
+              print("Doc staleness check passed for release tag.")
+          if not pathlib.Path("docs/RUNBOOK.md").is_file() or not pathlib.Path("scripts/doctor.py").is_file():
+              print("::warning::Release tag missing docs/RUNBOOK.md or scripts/doctor.py. Consider running ops-kit.")
+          PY
+
+      - name: Generate patch-ready CI failure report
+        if: failure()
+        shell: bash
+        run: |
+          PYTHON_BIN=$(command -v python3 || command -v python)
+          "$PYTHON_BIN" scripts/report-ci-failure.py --mode github
+
+      - name: Upload patch-ready CI failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-failure-report
+          path: .ci-report/*.md
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
