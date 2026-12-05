@@ -547,11 +547,11 @@ fun PlayerControls(
   // The bottom safe area is reserved whether or not the navigation bar is showing. Following its
   // visibility lifted the whole bottom cluster while Home or Recents revealed the bar and dropped
   // it again on return.
+  val bottomSafeAreaInsets =
+    WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
   val navigationBarBottomInsetModifier =
     if (!(showSplitBookmarkPanel && isPortrait)) {
-      Modifier.windowInsetsPadding(
-        WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom),
-      )
+      Modifier.windowInsetsPadding(bottomSafeAreaInsets)
     } else {
       Modifier
     }
@@ -1358,12 +1358,22 @@ fun PlayerControls(
 
           // The lowest visible surface rests on the bottom safe area, with no extra gap below it.
           // Its transparent glass shadow room may extend into the inset.
-          val clusterEdge =
-            if (isPortrait) {
-              -portraitInset(bottomStack.firstOrNull { bandHeight(it) > 0.dp })
-            } else {
-              0.dp
+          val lowestBand = bottomStack.firstOrNull { bandHeight(it) > 0.dp }
+          val restingEdge = -portraitInset(lowestBand)
+          // A thin or missing safe area (no navigation bar, or a hidden gesture bar that reports no
+          // height) left that surface on the screen edge. It keeps a minimum gap instead: the top
+          // bar's margin in landscape, so both edges match, and the section gap in portrait, where
+          // the top bar sits lower to clear the cutout.
+          val lowestBandShadowRoom =
+            when {
+              isPortrait -> portraitInset(lowestBand)
+              lowestBand == BottomSlot.Playback -> playbackShadowRoom
+              else -> 0.dp
             }
+          val bottomSafeArea = with(density) { bottomSafeAreaInsets.getBottom(density).toDp() }
+          val minimumBottomGap = if (isPortrait) PortraitSectionGap else spacing.small
+          val visibleBottomGap = bottomSafeArea + restingEdge + lowestBandShadowRoom
+          val clusterEdge = restingEdge + (minimumBottomGap - visibleBottomGap).coerceAtLeast(0.dp)
           val clusterGap = if (isPortrait) PortraitSectionGap else spacing.extraSmall
           val customButtonsGap = spacing.smaller * 2
           val bandCenters = HashMap<BottomSlot, Dp>()

@@ -239,9 +239,15 @@ private fun PreviewScene(
         )
       }
       Column(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-          .padding(horizontal = if (region.isPortrait) spacing.large else 0.dp,
-            vertical = if (region.isPortrait) PortraitSectionGap else spacing.medium),
+        Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .padding(
+            horizontal = if (region.isPortrait) spacing.large else 0.dp,
+            // The player keeps at least this gap below its lowest row; in landscape it mirrors the
+            // header's margin from the top edge.
+            vertical = if (region.isPortrait) PortraitSectionGap else spacing.small,
+          ),
         verticalArrangement = Arrangement.spacedBy(if (region.isPortrait) PortraitSectionGap else spacing.extraSmall),
       ) {
         layout.bottomToTop.asReversed().forEach { slot ->
