@@ -228,7 +228,7 @@ fun PlayerSheet(
   Box(
     modifier =
       Modifier
-        .matchParentSize()
+        .fillMaxSize()
         // Read the fading scrim while drawing so opening a sheet does not recompose this host.
         .drawBehind { drawRect(Color.Black.copy(alpha)) }
         .focusProperties { canFocus = false }

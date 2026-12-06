@@ -6,7 +6,7 @@ package app.gyrolet.mpvrx.utils.storage
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Environment
-import app.gyrolet.mpvrx.utils.logging.Log
+import android.util.Log
 import app.gyrolet.mpvrx.utils.media.MediaLibraryEvents
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger

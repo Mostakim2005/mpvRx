@@ -19,6 +19,7 @@ import app.gyrolet.mpvrx.domain.torrent.TorrentStreamingState
 import app.gyrolet.mpvrx.domain.torrent.formatTorrentBytes
 import app.gyrolet.mpvrx.domain.torrent.formatTorrentSpeed
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import app.gyrolet.mpvrx.ui.player.VideoAspectGeometry
 import app.gyrolet.mpvrx.ui.player.controls.components.BookmarkSplitPanel
 import app.gyrolet.mpvrx.ui.player.controls.components.QUICK_SEEK_STEPS

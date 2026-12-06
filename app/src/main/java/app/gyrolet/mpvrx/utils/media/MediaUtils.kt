@@ -206,19 +206,19 @@ object MediaUtils {
     } catch (error: SecurityException) {
       val uri = intent.data
       if (uri == null || !isStillReadable(context, uri)) {
-        app.gyrolet.mpvrx.utils.logging.Log.w("MediaUtils", "Not opening $uri: the file no longer exists", error)
+        android.util.Log.w("MediaUtils", "Not opening $uri: the file no longer exists", error)
         app.gyrolet.mpvrx.ui.components.AppToast
           .makeText(context, app.gyrolet.mpvrx.R.string.toast_media_file_missing, app.gyrolet.mpvrx.ui.components.AppToast.LENGTH_LONG)
           .show()
         MediaLibraryEvents.notifyChanged()
         return
       }
-      app.gyrolet.mpvrx.utils.logging.Log.w("MediaUtils", "Opening $uri without forwarding its read grant", error)
+      android.util.Log.w("MediaUtils", "Opening $uri without forwarding its read grant", error)
     }
     // The player runs as this app, so it reads what the app can read without a grant of its own.
     intent.removeFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     runCatching { context.startActivity(intent) }
-      .onFailure { error -> app.gyrolet.mpvrx.utils.logging.Log.e("MediaUtils", "Could not open the player", error) }
+      .onFailure { error -> android.util.Log.e("MediaUtils", "Could not open the player", error) }
   }
 
   private fun isStillReadable(

@@ -1422,7 +1422,9 @@ class SecureBookmarkStore(
         JavidFilenameMatcher.extractBracketedOrCanonicalCode(displayTitle)
           ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(File(vaultPath).name)
           ?: return@withContext null
-      val dao = activeDb(forceDecoy = false).secureBookmarkDao()
+      val db = activeDb(forceDecoy = false)
+      val dao = db.secureBookmarkDao()
+      val tagDao = db.secureBookmarkTagDao()
       val groups = dao.getAllGroups().map { it.toDomain() }
       val matched =
         groups
@@ -1442,13 +1444,12 @@ class SecureBookmarkStore(
       if (existingLink == matched.groupKey) return@withContext matched.groupKey
 
       val now = System.currentTimeMillis()
-      dao.upsertMediaRef(
+      tagDao.upsertMediaRef(
         BookmarkMediaRefEntity(
           mediaId = vaultMediaId,
           playableUri = vaultPath,
-          displayTitle = displayTitle,
-          fileSizeBytes = fileSizeBytes,
-          durationMs = null,
+          title = displayTitle,
+          artworkUri = null,
           updatedAt = now,
         ).toSecure(),
       )

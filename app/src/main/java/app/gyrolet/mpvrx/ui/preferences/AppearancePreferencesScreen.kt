@@ -971,7 +971,7 @@ object AppearancePreferencesScreen : Screen {
                 value = showMusicFeatures,
                 onValueChange = { enabled ->
                   browserPreferences.showMusicFeatures.set(enabled)
-                  MediaLibraryEvents.notifyChanged()
+                  app.gyrolet.mpvrx.utils.media.MediaLibraryEvents.notifyChanged()
                 },
                 title = { Text(stringResource(R.string.pref_show_music_features_title)) },
                 summary = {

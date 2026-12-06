@@ -176,7 +176,7 @@ class SftpClient(
     channel: ChannelSftp?,
     slotHeld: Boolean,
   ) {
-    val _ = runCatching { channel?.disconnect() }
+    runCatching { channel?.disconnect() }
     if (slotHeld) channelSlots.release()
   }
 
@@ -205,7 +205,7 @@ class SftpClient(
       // and then waits for the server to confirm the file close, with no timeout. An abandoned seek
       // stream kept its channel, and a stalled channel blocked the caller (a new seek) for good.
       // Ending the channel releases the server's file handle and fails a read blocked on it.
-      val _ = runCatching { channel.disconnect() }
+      runCatching { channel.disconnect() }
       channelSlots.release()
     }
   }
@@ -238,7 +238,7 @@ class SftpClient(
         channel.connect(CONNECT_TIMEOUT_MS)
         return block(channel)
       } finally {
-        val _ = runCatching { channel.disconnect() }
+        runCatching { channel.disconnect() }
       }
     } finally {
       channelSlots.release()

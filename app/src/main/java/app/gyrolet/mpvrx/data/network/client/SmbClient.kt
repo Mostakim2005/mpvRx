@@ -437,7 +437,7 @@ class SmbClient(
               try {
                 ReadAheadStream(file, offset, ::markActive)
               } catch (error: Exception) {
-                val _ = runCatching { file.closeNoWait() }
+                runCatching { file.closeNoWait() }
                 throw error
               }
             } catch (e: Exception) {
@@ -626,8 +626,7 @@ class SmbClient(
       // breaks any sibling stream that is still reading. Replies to reads still in flight are
       // matched by message id and dropped.
       runCatching { file.closeNoWait() }.onFailure { error ->
-        app.gyrolet.mpvrx.utils.logging.Log
-          .w("SmbClient", "Could not release SMB file handle", error)
+        android.util.Log.w("SmbClient", "Could not release SMB file handle", error)
       }
     }
 

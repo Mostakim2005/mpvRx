@@ -56,6 +56,7 @@ import app.gyrolet.mpvrx.domain.seerr.JellyseerrUser
 import app.gyrolet.mpvrx.presentation.Screen
 import app.gyrolet.mpvrx.presentation.components.RemoteImage
 import app.gyrolet.mpvrx.preferences.AppearancePreferences
+import app.gyrolet.mpvrx.preferences.preference.collectAsState
 import org.koin.compose.koinInject
 import app.gyrolet.mpvrx.ui.browser.audiobooks.AddAudiobookshelfServerDialog
 import app.gyrolet.mpvrx.ui.browser.audiobooks.AudiobookshelfViewModel
