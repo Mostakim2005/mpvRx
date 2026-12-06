@@ -345,7 +345,8 @@ fun BookmarkGalleryContent(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+            modifier = Modifier.weight(1f, fill = false),
           )
           Text(
             text = " ${filtered.size}",
@@ -912,51 +913,46 @@ private fun ManageBookmarkGroupLinkDialog(
   )
 
   if (showVaultPicker) {
-    AppAlertDialog(
+    app.gyrolet.mpvrx.presentation.components.AppAdaptiveModal(
       onDismissRequest = { showVaultPicker = false },
-      title = { Text(stringResource(R.string.bookmark_gallery_link_vault_video)) },
-      text = {
-        if (vaultVideos.isEmpty()) {
-          Text(
-            text = stringResource(R.string.bookmark_gallery_no_vault_videos),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        } else {
-          LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            items(vaultVideos, key = { it.id }) { entity ->
-              Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                      showVaultPicker = false
-                      onPickVaultEntity(javidText, sourceUrlText, entity)
-                    },
-              ) {
-                Text(
-                  text = entity.fileName,
-                  style = MaterialTheme.typography.bodyMedium,
-                  maxLines = 2,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                )
-              }
+      title = stringResource(R.string.bookmark_gallery_link_vault_video),
+    ) { _ ->
+      if (vaultVideos.isEmpty()) {
+        Text(
+          text = stringResource(R.string.bookmark_gallery_no_vault_videos),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(16.dp),
+        )
+      } else {
+        LazyColumn(
+          modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          items(vaultVideos, key = { it.id }) { entity ->
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .clickable {
+                    showVaultPicker = false
+                    onPickVaultEntity(javidText, sourceUrlText, entity)
+                  },
+            ) {
+              Text(
+                text = entity.fileName,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              )
             }
           }
         }
-      },
-      confirmButton = {
-        TextButton(onClick = { showVaultPicker = false }) {
-          Text(stringResource(android.R.string.cancel))
-        }
-      },
-    )
+      }
+    }
   }
 }
 

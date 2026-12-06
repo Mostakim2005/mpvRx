@@ -72,8 +72,10 @@ fun AppAlertDialog(
     } else {
       (configuration.screenHeightDp.dp - 48.dp).coerceAtLeast(120.dp)
     }
-  val sectionPadding = if (compact) 12.dp else 20.dp
-  val actionPadding = if (compact) 8.dp else 12.dp
+  val sectionPadding = if (compact) 10.dp else 20.dp
+  val actionPadding = if (compact) 6.dp else 12.dp
+  val shellPadding = if (compact) 6.dp else 8.dp
+  val maxDialogWidth = if (compact) (configuration.screenWidthDp.dp - 32.dp).coerceIn(280.dp, 640.dp) else 560.dp
   val hasHeader = title != null || icon != null
   val sections = (if (hasHeader) 1 else 0) + (if (text != null) 1 else 0) + 1
   val bodyIndex = if (hasHeader) 1 else 0
@@ -86,7 +88,7 @@ fun AppAlertDialog(
       tonalElevation = tonalElevation,
     ) {
       Column(
-        modifier = Modifier.widthIn(min = 280.dp, max = 560.dp).heightIn(max = maximumHeight).padding(8.dp),
+        modifier = Modifier.widthIn(min = 280.dp, max = maxDialogWidth).heightIn(max = maximumHeight).padding(shellPadding),
         verticalArrangement = Arrangement.spacedBy(AppConnectedShapeTokens.spacing),
       ) {
         if (hasHeader) {
@@ -136,7 +138,9 @@ fun AppAlertDialog(
             contentColor = textContentColor,
           ) {
             Box(Modifier.fillMaxWidth().padding(sectionPadding)) {
-              ProvideTextStyle(MaterialTheme.typography.bodyLarge) { text() }
+              ProvideTextStyle(
+                if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+              ) { text() }
             }
           }
         }

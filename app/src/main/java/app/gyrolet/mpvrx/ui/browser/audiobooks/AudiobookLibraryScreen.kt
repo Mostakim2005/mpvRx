@@ -1240,8 +1240,11 @@ private fun AudiobookOnlineSearchDialog(
             )
           }
         } else {
+          val maxResultsHeight =
+            (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.50f)
+              .coerceIn(140.dp, 440.dp)
           LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = maxResultsHeight),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             items(

@@ -904,7 +904,7 @@ internal fun BookmarkSplitPanel(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
           verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-          // Tier 1: Action Icons
+          // Tier 1: Title + Essential Actions (Filter & Gallery sit in scrollable Tier 2 so narrow sidebars never clip)
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -916,22 +916,6 @@ internal fun BookmarkSplitPanel(
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
-            )
-            PanelIconAction(
-              icon = Icons.RoundedFilled.FilterList,
-              contentDescription = stringResource(R.string.bookmark_gallery_filter_tags),
-              onClick = {
-                haptics.tick()
-                showTagFilterDialog = true
-              },
-            )
-            PanelIconAction(
-              icon = Icons.RoundedFilled.Bookmarks,
-              contentDescription = stringResource(R.string.bookmark_gallery_open),
-              onClick = {
-                haptics.tick()
-                showGallery = true
-              },
             )
             PanelIconAction(
               icon = Icons.RoundedFilled.Add,
@@ -956,6 +940,24 @@ internal fun BookmarkSplitPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
+            PanelToggleChip(
+              label = stringResource(R.string.bookmark_gallery_filter_tags),
+              icon = Icons.RoundedFilled.FilterList,
+              contentDescription = stringResource(R.string.bookmark_gallery_filter_tags),
+              onClick = {
+                haptics.tick()
+                showTagFilterDialog = true
+              },
+            )
+            PanelToggleChip(
+              label = stringResource(R.string.bookmark_gallery_title),
+              icon = Icons.RoundedFilled.Bookmarks,
+              contentDescription = stringResource(R.string.bookmark_gallery_open),
+              onClick = {
+                haptics.tick()
+                showGallery = true
+              },
+            )
             PanelToggleChip(
               label = stringResource(R.string.bookmark_sync_to_video_short),
               icon = Icons.RoundedFilled.AlignVerticalCenter,

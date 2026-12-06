@@ -17,10 +17,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,7 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.database.dao.BookmarkGroupSummary
 import app.gyrolet.mpvrx.domain.bookmark.BookmarkGroupLoadResult
-import app.gyrolet.mpvrx.presentation.components.AppAlertDialog
+import app.gyrolet.mpvrx.presentation.components.AppAdaptiveModal
 import app.gyrolet.mpvrx.presentation.components.AppTextField
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
@@ -125,28 +129,14 @@ internal fun BookmarkPresetDialog(
       savedPresets.filter { it.groupKey != activeGroupKey && it.bookmarkCount > 0 }
     }
 
-  AppAlertDialog(
-    onDismissRequest = { if (!busy) onDismiss() },
-    title = {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Icon(
-          imageVector = Icons.RoundedFilled.Fingerprint,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-          text = stringResource(R.string.bookmark_preset_dialog_title),
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.SemiBold,
-        )
-      }
-    },
-    text = {
+  AppAdaptiveModal(
+    onDismissRequest = onDismiss,
+    dismissEnabled = !busy,
+    title = stringResource(R.string.bookmark_preset_dialog_title),
+  ) { isLandscape ->
+    val controlsSection: @Composable (Modifier) -> Unit = { sectionModifier ->
       Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        modifier = sectionModifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         AppTextField(
@@ -295,16 +285,20 @@ internal fun BookmarkPresetDialog(
             fontWeight = FontWeight.Medium,
           )
         }
+      }
+    }
 
-        HorizontalDivider()
-
+    val listSection: @Composable (Modifier) -> Unit = { listModifier ->
+      Column(
+        modifier = listModifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
         Text(
           text = stringResource(R.string.bookmark_preset_saved_list),
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           fontWeight = FontWeight.SemiBold,
         )
-
         if (otherPresets.isEmpty()) {
           Text(
             text = stringResource(R.string.bookmark_preset_saved_empty),
@@ -312,8 +306,11 @@ internal fun BookmarkPresetDialog(
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
           )
         } else {
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            otherPresets.forEach { preset ->
+          LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            items(otherPresets, key = { it.groupKey }) { preset ->
               Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -381,11 +378,27 @@ internal fun BookmarkPresetDialog(
           }
         }
       }
-    },
-    confirmButton = {
-      TextButton(onClick = onDismiss, enabled = !busy) {
-        Text(stringResource(R.string.generic_ok))
+    }
+
+    if (isLandscape) {
+      Row(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        controlsSection(
+          Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+        )
+        listSection(Modifier.weight(1f).fillMaxHeight())
       }
-    },
-  )
+    } else {
+      Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        controlsSection(Modifier.fillMaxWidth())
+        HorizontalDivider()
+        listSection(Modifier.fillMaxWidth().weight(1f))
+      }
+    }
+  }
 }

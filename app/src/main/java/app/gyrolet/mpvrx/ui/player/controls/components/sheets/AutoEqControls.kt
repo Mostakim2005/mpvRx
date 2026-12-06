@@ -233,7 +233,10 @@ internal fun AutoEqHeadphonePickerSheet(onDismissRequest: () -> Unit) {
       if (!failed && matches?.isEmpty() == true) {
         Text(stringResource(R.string.autoeq_no_matches), modifier = Modifier.padding(vertical = 12.dp))
       }
-      LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).selectableGroup()) {
+      val maxListHeight =
+        (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.52f)
+          .coerceIn(140.dp, 480.dp)
+      LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxListHeight).selectableGroup()) {
         items(matches.orEmpty(), key = { it.url }) { entry ->
           ListItem(
             headlineContent = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },

@@ -116,12 +116,15 @@ fun DeleteConfirmationDialog(
             shape = MaterialTheme.shapes.large,
             modifier = Modifier.fillMaxWidth(),
           ) {
+            val maxDeleteListHeight =
+              (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.36f)
+                .coerceIn(100.dp, 300.dp)
             Column(
               modifier =
                 Modifier
                   .padding(14.dp)
                   .fillMaxWidth()
-                  .heightIn(max = 200.dp)
+                  .heightIn(max = maxDeleteListHeight)
                   .verticalScroll(rememberScrollState()),
               verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

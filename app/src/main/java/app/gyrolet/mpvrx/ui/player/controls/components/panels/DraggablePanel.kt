@@ -96,20 +96,31 @@ fun DraggablePanel(
   val layoutDirection = LocalLayoutDirection.current
 
   BoxWithConstraints(
-    modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp),
+    modifier =
+      modifier
+        .fillMaxSize()
+        .windowInsetsPadding(WindowInsets.safeDrawing),
     contentAlignment = panelAlignment,
   ) {
     val isPortrait = constraints.maxHeight > constraints.maxWidth
-    val freeSpace = (constraints.maxWidth - panelWidth).coerceAtLeast(0)
+    val compactViewport = !isPortrait || maxHeight < 480.dp
+    val outerPadding = if (compactViewport) 8.dp else 12.dp
+    val availableWidth = (constraints.maxWidth - with(androidx.compose.ui.platform.LocalDensity.current) { (outerPadding * 2).roundToPx() }).coerceAtLeast(0)
+    val freeSpace = (availableWidth - panelWidth).coerceAtLeast(0)
     val initialLeft =
       panelAlignment.align(
         size = IntSize(panelWidth, 0),
-        space = IntSize(constraints.maxWidth, 0),
+        space = IntSize(availableWidth, 0),
         layoutDirection = layoutDirection,
       ).x
     val minOffset = -initialLeft.toFloat()
     val maxOffset = (freeSpace - initialLeft).toFloat()
-    val panelHeight = if (isPortrait) maxHeight * portraitHeightFraction.coerceIn(0.4f, 1f) else maxHeight
+    val panelHeight =
+      if (isPortrait) {
+        maxHeight * portraitHeightFraction.coerceIn(0.4f, 1f)
+      } else {
+        (maxHeight - outerPadding * 2).coerceAtLeast(180.dp)
+      }
 
     val colors = panelCardsColors()
     val backdrop = LocalKyantPlayerBackdrop.current
@@ -120,6 +131,7 @@ fun DraggablePanel(
     Surface(
       modifier =
         Modifier
+          .padding(outerPadding)
           .absoluteOffset {
             IntOffset(
               offsetX.coerceIn(minOffset, maxOffset).roundToInt(),
@@ -155,7 +167,7 @@ fun DraggablePanel(
           modifier =
             Modifier
               .fillMaxWidth()
-              .heightIn(min = 48.dp)
+              .heightIn(min = if (compactViewport) 30.dp else 48.dp)
               .pointerInput(maxOffset, minOffset) {
                 detectDragGestures { change, dragAmount ->
                   change.consume()
@@ -170,7 +182,7 @@ fun DraggablePanel(
 
         // Fixed header (if provided) - stays constant
         if (header != null) {
-          Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+          Box(Modifier.fillMaxWidth().padding(bottom = if (compactViewport) 4.dp else 8.dp)) {
             header()
           }
         }
@@ -205,17 +217,34 @@ fun DraggablePanelHeader(
   modifier: Modifier = Modifier,
   leadingContent: (@Composable () -> Unit)? = null,
 ) {
+  val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+  val compactHeader =
+    configuration.screenHeightDp < 480 || configuration.screenWidthDp > configuration.screenHeightDp
   Row(
-    modifier = modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .padding(
+          start = if (compactHeader) 14.dp else 20.dp,
+          end = if (compactHeader) 8.dp else 12.dp,
+          top = if (compactHeader) 0.dp else 4.dp,
+          bottom = if (compactHeader) 2.dp else 4.dp,
+        ),
+    horizontalArrangement = Arrangement.spacedBy(if (compactHeader) 8.dp else 12.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     leadingContent?.invoke()
     Text(
       text = title,
-      style = MaterialTheme.typography.titleLargeEmphasized,
+      style =
+        if (compactHeader) {
+          MaterialTheme.typography.titleMedium
+        } else {
+          MaterialTheme.typography.titleLargeEmphasized
+        },
       modifier = Modifier.weight(1f),
-      maxLines = 2,
+      maxLines = 1,
+      overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
     )
     FilledTonalIconButton(onClick = onDismissRequest) {
       Icon(Icons.RoundedFilled.Close, contentDescription = stringResource(R.string.generic_cancel))

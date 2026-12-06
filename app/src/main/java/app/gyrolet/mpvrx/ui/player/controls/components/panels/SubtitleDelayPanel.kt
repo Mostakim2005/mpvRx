@@ -162,10 +162,13 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
   actionsEnabled: Boolean = true,
   extraSettings: @Composable ColumnScope.() -> Unit = {},
 ) {
+  val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+  val verticalPadding = if (compact) MaterialTheme.spacing.small else MaterialTheme.spacing.medium
+  val itemGap = if (compact) MaterialTheme.spacing.small else MaterialTheme.spacing.medium
   // Note: verticalScroll is now handled by DraggablePanel
   Column(
-    Modifier.padding(MaterialTheme.spacing.medium),
-    verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+    Modifier.padding(horizontal = MaterialTheme.spacing.medium, vertical = verticalPadding),
+    verticalArrangement = Arrangement.spacedBy(itemGap),
   ) {
     OutlinedNumericChooser(
       label = { Text(stringResource(R.string.player_sheets_sub_delay_card_delay)) },
@@ -217,7 +220,7 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
         onClick = {
           isDirectionPositive = if (isDirectionPositive == null) delayType == DelayType.Audio else null
         },
-        modifier = Modifier.weight(1f).heightIn(min = 64.dp),
+        modifier = Modifier.weight(1f).heightIn(min = if (compact) 44.dp else 64.dp),
         shape = rememberConnectedShape(0, 2, ConnectedLayout.Horizontal, tokens = AppConnectedControlShapeTokens),
         enabled = delayControlEnabled && isDirectionPositive != (delayType == DelayType.Audio),
       ) {
@@ -229,13 +232,14 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
               R.string.player_sheets_sub_delay_subtitle_voice_heard
             },
           ),
+          maxLines = 2,
         )
       }
       Button(
         onClick = {
           isDirectionPositive = if (isDirectionPositive == null) delayType != DelayType.Audio else null
         },
-        modifier = Modifier.weight(1f).heightIn(min = 64.dp),
+        modifier = Modifier.weight(1f).heightIn(min = if (compact) 44.dp else 64.dp),
         shape = rememberConnectedShape(1, 2, ConnectedLayout.Horizontal, tokens = AppConnectedControlShapeTokens),
         enabled = delayControlEnabled && isDirectionPositive != (delayType == DelayType.Subtitle),
       ) {
@@ -247,6 +251,7 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
               R.string.player_sheets_sub_delay_subtitle_text_seen
             },
           ),
+          maxLines = 2,
         )
       }
     }
@@ -257,7 +262,7 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
     ) {
       Button(
         onClick = onApply,
-        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        modifier = Modifier.weight(1f).heightIn(min = if (compact) 40.dp else 48.dp),
         shape = rememberConnectedShape(0, 2, ConnectedLayout.Horizontal, tokens = AppConnectedControlShapeTokens),
         enabled = actionsEnabled && isDirectionPositive == null,
       ) {
@@ -265,7 +270,7 @@ fun DelayCardContent( // Renamed from DelayCard and removed the Card wrapper
       }
       FilledIconButton(
         onClick = onReset,
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(if (compact) 40.dp else 48.dp),
         shape = rememberConnectedShape(1, 2, ConnectedLayout.Horizontal, tokens = AppConnectedControlShapeTokens),
         enabled = actionsEnabled && isDirectionPositive == null,
       ) {

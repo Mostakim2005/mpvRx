@@ -455,4 +455,26 @@ Adds a triple-tap secret-entry gate, PIN-isolated Decoy Secret Folder (`.vault_d
   * In Portrait Split mode, the top video container hugs its undistorted aspect height (capped at `36%`), placing seekbar + `-5m  -1m  -10s  +10s  +1m  +5m` quick-seek strip + portrait controls in a dedicated strip directly below the video above the expanded bookmark panel, while Landscape Split ratios (`20/25/30/35%`) remain untouched.
 * **Verified By:** `app/src/test/java/app/gyrolet/mpvrx/domain/secure/VaultIsolationAndControlsUnitTest.kt :: secureSessionTracksLockedPrimaryAndDecoyModesIndependently` (`durableStorageSeparatesDecoyPrimaryAndPublicPaths`, `portraitSplitVideoHeightHugsWideAspectAndCapsTallAspect`, `quickSeekStepsContainRequestedIntervalsInOrder`)
 
+### Adaptive Modals, Centered Landscape Quick Seek, And Default Video Focus
+All multi-item dialogs adapt cleanly to landscape viewports without peephole lists, music library tabs stay hidden unless opted in, and the player control drawer is toggled via an explicit toolbar button.
+* **User Intention (Non-Negotiable):**
+  * Heavy multi-item dialogs (`JavidCatalogDialog`, `BookmarkPresetDialog`, `VaultDataManagerDialog`, Vault video pickers) use full-viewport adaptive modals (`AppAdaptiveModal`, with side-by-side 2-pane landscape support in `BookmarkPresetDialog`), while list pickers use proportional viewport height bounds instead of fixed-dp peepholes.
+  * `BrowserPreferences.showMusicFeatures` defaults to `false` to keep Main navigation, `InAppMusicPlayerSheet`, Audiobookshelf, and Navidrome hidden unless enabled in Appearance Navigation settings, while still permitting direct audio file playback.
+  * `PlayerButton.EXTRA_CONTROLS` opens `PlayerControlDrawer` without a floating right-edge chevron handle, and landscape `PlayerQuickSeekStrip` sits centered below the seekbar between bottom action clusters without reserving vertical band height above the seekbar.
+* **Code Anchors (Grep Targets):**
+  * `app/src/main/java/app/gyrolet/mpvrx/presentation/components/AppAdaptiveModal.kt` :: `AppAdaptiveModal`
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/bookmarks/JavidCatalogDialog.kt` :: `JavidCatalogDialog`
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/player/controls/components/BookmarkPresetDialog.kt` :: `BookmarkPresetDialog`
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/securefolder/VaultDataManagerDialog.kt` :: `VaultDataManagerDialog`
+  * `app/src/main/java/app/gyrolet/mpvrx/preferences/BrowserPreferences.kt` :: `showMusicFeatures`
+  * `app/src/main/java/app/gyrolet/mpvrx/preferences/PlayerButton.kt` :: `PlayerButton`
+
+### Vault Restore Hygiene, Public Leak Pruning, And Bracketed JAVID Auto Link
+Prevents re-encryption loops after Vault restore, purges stale `.dat.tmp` files, strips moved Vault tags/refs from Normal Mode `bookmark_tag_memory`, deduplicates catalog entries, and auto-links newly vaulted `[VIDEO_ID]` files inside Primary Vault.
+* **Verified By:** `app/src/test/java/app/gyrolet/mpvrx/domain/secure/SecureSessionAndPathTest.kt :: restoreRejectsInternalAndAppVaultPathsAndFallsBack` and `app/src/test/java/app/gyrolet/mpvrx/domain/bookmark/JavidFilenameMatcherTest.kt :: extractBracketedOrCanonicalCodePrioritizesBracketedTokens` (`deduplicateCatalogEntriesMergesLinkedWinnerAndMetadata`)
+* **Code Anchors (Grep Targets):**
+  * `app/src/main/java/app/gyrolet/mpvrx/domain/bookmark/JavidFilenameMatcher.kt` :: `extractBracketedOrCanonicalCode`, `deduplicateCatalogEntries`
+  * `app/src/main/java/app/gyrolet/mpvrx/domain/bookmark/SecureBookmarkStore.kt` :: `prunePublicMetadataLeaks`, `autoLinkVaultMediaToExistingGroup`
+  * `app/src/main/java/app/gyrolet/mpvrx/database/repository/SecureFolderRepository.kt` :: `runVaultAndLeakHygiene`, `resolveRestoreTargetWithFallback`, `cleanupStaleTempFiles`
+
 

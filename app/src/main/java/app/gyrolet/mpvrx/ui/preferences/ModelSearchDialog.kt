@@ -111,8 +111,11 @@ fun ModelSearchDialog(
           modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
         )
       } else {
+        val maxModelsHeight =
+          (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.56f)
+            .coerceIn(140.dp, 520.dp)
         LazyColumn(
-          modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+          modifier = Modifier.fillMaxWidth().heightIn(max = maxModelsHeight),
           verticalArrangement = Arrangement.spacedBy(AppConnectedControlShapeTokens.spacing),
         ) {
           itemsIndexed(sortedFiltered, key = { _, model -> model.id }) { index, model ->

@@ -810,7 +810,10 @@ object SubtitlesPreferencesScreen : Screen {
                         val showAllSources = sourceSearch.isBlank() ||
                           allSourcesLabel.contains(sourceSearch, ignoreCase = true)
 
-                        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        val maxListHeight =
+                          (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.52f)
+                            .coerceIn(140.dp, 520.dp)
+                        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight)) {
                           if (showAllSources) item {
                             val isAllChecked = wyzieSources.isEmpty() || wyzieSources.contains("all")
                             Row(
@@ -1318,7 +1321,10 @@ fun MultiChoicePreference(
             modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
           )
         } else {
-          LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+          val maxListHeight =
+            (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.52f)
+              .coerceIn(140.dp, 520.dp)
+          LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight)) {
             items(count = filteredValues.size, key = { index -> filteredValues[index].first }) { index ->
             val entry = filteredValues[index]
             val key = entry.first

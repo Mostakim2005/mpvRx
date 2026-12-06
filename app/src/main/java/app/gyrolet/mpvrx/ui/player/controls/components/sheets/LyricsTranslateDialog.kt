@@ -211,10 +211,13 @@ fun LyricsTranslateDialog(
             .padding(vertical = 24.dp),
         )
       } else {
+        val maxListHeight =
+          (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.52f)
+            .coerceIn(140.dp, 460.dp)
         LazyColumn(
           modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 320.dp),
+            .heightIn(max = maxListHeight),
           contentPadding = PaddingValues(vertical = 4.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

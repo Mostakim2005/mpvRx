@@ -57,12 +57,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.database.repository.SecureFolderRepository
 import app.gyrolet.mpvrx.database.repository.VideoMetadataCacheRepository
 import app.gyrolet.mpvrx.domain.playbackstate.repository.PlaybackStateRepository
 import app.gyrolet.mpvrx.domain.bookmark.SecureBookmarkStore
 import app.gyrolet.mpvrx.domain.bookmark.VaultSavedBookmarkInventory
 import app.gyrolet.mpvrx.domain.secure.SecureFolderSession
 import app.gyrolet.mpvrx.preferences.preference.collectAsState
+import app.gyrolet.mpvrx.presentation.components.AppAdaptiveModal
 import app.gyrolet.mpvrx.presentation.components.AppAlertDialog
 import app.gyrolet.mpvrx.presentation.components.AppDialogTextButton
 import app.gyrolet.mpvrx.repository.WatchMediaStats
@@ -294,6 +296,7 @@ internal fun VaultDataManagerDialog(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val bookmarkStore = koinInject<SecureBookmarkStore>()
+  val secureFolderRepo = koinInject<SecureFolderRepository>()
   val playbackStateRepo = koinInject<PlaybackStateRepository>()
   val metadataRepo = koinInject<VideoMetadataCacheRepository>()
   val watchStatsRepo = koinInject<WatchStatsRepository>()
@@ -322,6 +325,7 @@ internal fun VaultDataManagerDialog(
     if (vaultMode != SecureFolderSession.VaultMode.PRIMARY) return@LaunchedEffect
     loading = true
     runCatching {
+      secureFolderRepo.runVaultAndLeakHygiene(context)
       val inv = bookmarkStore.loadPrimaryVaultInventory()
       val states = playbackStateRepo.getAllSecurePlaybackStates()
       val metas = metadataRepo.getAllSecureMetadata()
@@ -463,180 +467,185 @@ internal fun VaultDataManagerDialog(
     }
   }
 
-  AppAlertDialog(
-    onDismissRequest = { if (!busy) onDismiss() },
-    title = { Text(stringResource(R.string.vault_data_manager_title)) },
-    text = {
-      Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        LazyRow(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          items(VaultDataCategory.entries) { cat ->
-            val labelRes =
-              when (cat) {
-                VaultDataCategory.GROUPS -> R.string.vault_data_manager_tab_groups
-                VaultDataCategory.BOOKMARKS -> R.string.vault_data_manager_tab_bookmarks
-                VaultDataCategory.THUMBNAILS -> R.string.vault_data_manager_tab_thumbs
-                VaultDataCategory.TAGS -> R.string.vault_data_manager_tab_tags
-                VaultDataCategory.TIMESTAMPS -> R.string.vault_data_manager_tab_timestamps
-                VaultDataCategory.STATS -> R.string.vault_data_manager_tab_stats
-              }
-            val count =
-              when (cat) {
-                VaultDataCategory.GROUPS -> inventory.groups.size
-                VaultDataCategory.BOOKMARKS -> inventory.bookmarks.size
-                VaultDataCategory.THUMBNAILS -> inventory.thumbnails.size
-                VaultDataCategory.TAGS -> inventory.tags.size
-                VaultDataCategory.TIMESTAMPS -> timestampRows.size
-                VaultDataCategory.STATS -> watchStatEntries.size
-              }
-            FilterChip(
-              selected = selectedCategory == cat,
-              onClick = {
-                selectedCategory = cat
-                selectedKeys = emptySet()
-              },
-              label = { Text("${stringResource(labelRes)} ($count)", maxLines = 1) },
-            )
-          }
-        }
-
-        if (activeRows.isNotEmpty()) {
+  AppAdaptiveModal(
+    onDismissRequest = onDismiss,
+    dismissEnabled = !busy,
+    title = stringResource(R.string.vault_data_manager_title),
+    bottomBar =
+      if (inventory.tombstoneCount > 0) {
+        {
           Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.End,
           ) {
             AppDialogTextButton(
               enabled = !busy,
               onClick = {
-                selectedKeys =
-                  if (selectedKeys.size == activeRows.size) {
-                    emptySet()
-                  } else {
-                    activeRows.mapTo(HashSet()) { it.key }
-                  }
+                busy = true
+                scope.launch {
+                  bookmarkStore.clearPrimaryTombstones()
+                  reloadTick++
+                  busy = false
+                }
               },
             ) {
-              Text(
-                stringResource(
-                  if (selectedKeys.size == activeRows.size) {
-                    R.string.vault_data_manager_clear_selection
-                  } else {
-                    R.string.vault_data_manager_select_all
-                  },
-                ),
-              )
-            }
-            Spacer(Modifier.weight(1f))
-            Button(
-              enabled = !busy && selectedKeys.isNotEmpty(),
-              colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-              onClick = ::deleteSelection,
-            ) {
-              Text(
-                stringResource(R.string.vault_data_manager_delete_selected, selectedKeys.size),
-                maxLines = 1,
-              )
+              Text(stringResource(R.string.vault_data_manager_clear_tombstones, inventory.tombstoneCount))
             }
           }
         }
+      } else {
+        null
+      },
+  ) { _ ->
+    Column(
+      modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        items(VaultDataCategory.entries) { cat ->
+          val labelRes =
+            when (cat) {
+              VaultDataCategory.GROUPS -> R.string.vault_data_manager_tab_groups
+              VaultDataCategory.BOOKMARKS -> R.string.vault_data_manager_tab_bookmarks
+              VaultDataCategory.THUMBNAILS -> R.string.vault_data_manager_tab_thumbs
+              VaultDataCategory.TAGS -> R.string.vault_data_manager_tab_tags
+              VaultDataCategory.TIMESTAMPS -> R.string.vault_data_manager_tab_timestamps
+              VaultDataCategory.STATS -> R.string.vault_data_manager_tab_stats
+            }
+          val count =
+            when (cat) {
+              VaultDataCategory.GROUPS -> inventory.groups.size
+              VaultDataCategory.BOOKMARKS -> inventory.bookmarks.size
+              VaultDataCategory.THUMBNAILS -> inventory.thumbnails.size
+              VaultDataCategory.TAGS -> inventory.tags.size
+              VaultDataCategory.TIMESTAMPS -> timestampRows.size
+              VaultDataCategory.STATS -> watchStatEntries.size
+            }
+          FilterChip(
+            selected = selectedCategory == cat,
+            onClick = {
+              selectedCategory = cat
+              selectedKeys = emptySet()
+            },
+            label = { Text("${stringResource(labelRes)} ($count)", maxLines = 1) },
+          )
+        }
+      }
 
-        if (loading) {
-          Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+      if (activeRows.isNotEmpty()) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          AppDialogTextButton(
+            enabled = !busy,
+            onClick = {
+              selectedKeys =
+                if (selectedKeys.size == activeRows.size) {
+                  emptySet()
+                } else {
+                  activeRows.mapTo(HashSet()) { it.key }
+                }
+            },
+          ) {
+            Text(
+              stringResource(
+                if (selectedKeys.size == activeRows.size) {
+                  R.string.vault_data_manager_clear_selection
+                } else {
+                  R.string.vault_data_manager_select_all
+                },
+              ),
+            )
           }
-        } else if (activeRows.isEmpty()) {
+          Spacer(Modifier.weight(1f))
+          Button(
+            enabled = !busy && selectedKeys.isNotEmpty(),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            onClick = ::deleteSelection,
+          ) {
+            Text(
+              stringResource(R.string.vault_data_manager_delete_selected, selectedKeys.size),
+              maxLines = 1,
+            )
+          }
+        }
+      }
+
+      if (loading) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+          CircularProgressIndicator(modifier = Modifier.size(28.dp))
+        }
+      } else if (activeRows.isEmpty()) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
           Text(
             text = stringResource(R.string.vault_data_manager_empty),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 20.dp),
           )
-        } else {
-          LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            items(activeRows, key = { it.key }) { row ->
-              val checked = row.key in selectedKeys
-              Surface(
-                shape = RoundedCornerShape(8.dp),
-                color =
-                  if (checked) {
-                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-                  } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
+        }
+      } else {
+        LazyColumn(
+          modifier = Modifier.fillMaxWidth().weight(1f),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          items(activeRows, key = { it.key }) { row ->
+            val checked = row.key in selectedKeys
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color =
+                if (checked) {
+                  MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                } else {
+                  MaterialTheme.colorScheme.surfaceContainerLow
+                },
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .clickable(enabled = !busy) {
+                    selectedKeys = if (checked) selectedKeys - row.key else selectedKeys + row.key
                   },
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !busy) {
-                      selectedKeys = if (checked) selectedKeys - row.key else selectedKeys + row.key
-                    },
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Checkbox(
-                    checked = checked,
-                    enabled = !busy,
-                    onCheckedChange = {
-                      selectedKeys = if (it) selectedKeys + row.key else selectedKeys - row.key
-                    },
+                Checkbox(
+                  checked = checked,
+                  enabled = !busy,
+                  onCheckedChange = {
+                    selectedKeys = if (it) selectedKeys + row.key else selectedKeys - row.key
+                  },
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = row.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                   )
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = row.title,
-                      style = MaterialTheme.typography.bodyMedium,
-                      fontWeight = FontWeight.Medium,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                      text = row.subtitle,
-                      style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      maxLines = 2,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
+                  Text(
+                    text = row.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                  )
                 }
               }
             }
           }
         }
-
-        if (inventory.tombstoneCount > 0) {
-          AppDialogTextButton(
-            enabled = !busy,
-            onClick = {
-              busy = true
-              scope.launch {
-                bookmarkStore.clearPrimaryTombstones()
-                reloadTick++
-                busy = false
-              }
-            },
-          ) {
-            Text(stringResource(R.string.vault_data_manager_clear_tombstones, inventory.tombstoneCount))
-          }
-        }
       }
-    },
-    confirmButton = {
-      AppDialogTextButton(enabled = !busy, onClick = onDismiss) {
-        Text(stringResource(android.R.string.ok))
-      }
-    },
-  )
+    }
+  }
 }
 
 private fun formatSeconds(totalSeconds: Long): String {

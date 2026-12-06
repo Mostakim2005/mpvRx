@@ -1602,10 +1602,13 @@ val apiKeyInfo =
             }.toList()
             .sortedBy { it.second }
 
+        val maxLangListHeight =
+          (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.36f)
+            .coerceIn(110.dp, 320.dp)
         Column(
           modifier =
             Modifier
-              .heightIn(max = 200.dp)
+              .heightIn(max = maxLangListHeight)
               .verticalScroll(rememberScrollState()),
           verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

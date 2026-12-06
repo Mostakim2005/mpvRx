@@ -52,7 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gyrolet.mpvrx.R
 import app.gyrolet.mpvrx.database.repository.SecureFolderRepository
 import app.gyrolet.mpvrx.domain.secure.SecureFolderSession
-import app.gyrolet.mpvrx.presentation.components.AppAlertDialog
+import app.gyrolet.mpvrx.presentation.components.AppAdaptiveModal
 import app.gyrolet.mpvrx.presentation.components.AppTextField
 import app.gyrolet.mpvrx.repository.bookmark.JavidCatalogEntry
 import app.gyrolet.mpvrx.repository.bookmark.PcBookmarkSyncRepository
@@ -194,198 +194,217 @@ internal fun JavidCatalogDialog(
       }
     }
 
-  AppAlertDialog(
+  AppAdaptiveModal(
     onDismissRequest = onDismiss,
-    title = {
-      Text(
-        text = stringResource(R.string.bookmark_javid_catalog_title, entries.size),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    },
-    text = {
-      Column(
+    title = stringResource(R.string.bookmark_javid_catalog_title, entries.size),
+  ) { _ ->
+    Column(
+      modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      SyncProgressBanner(progress = syncProgress)
+      Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        SyncProgressBanner(progress = syncProgress)
         AppTextField(
           value = query,
           onValueChange = { query = it },
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.weight(1f),
           singleLine = true,
           label = { Text(stringResource(R.string.bookmark_javid_catalog_search)) },
         )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        FilterChipButton(
+          label = stringResource(R.string.bookmark_javid_filter_all),
+          selected = !onlyUnlinked,
+          onClick = { onlyUnlinked = false },
+        )
+        FilterChipButton(
+          label = stringResource(R.string.bookmark_javid_filter_unlinked),
+          selected = onlyUnlinked,
+          onClick = { onlyUnlinked = true },
+        )
+      }
+      if (filtered.isEmpty()) {
+        Text(
+          text = stringResource(R.string.bookmark_javid_catalog_empty),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(vertical = 12.dp),
+        )
+      } else {
+        LazyColumn(
+          modifier = Modifier.fillMaxWidth().weight(1f),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          FilterChipButton(
-            label = stringResource(R.string.bookmark_javid_filter_all),
-            selected = !onlyUnlinked,
-            onClick = { onlyUnlinked = false },
-          )
-          FilterChipButton(
-            label = stringResource(R.string.bookmark_javid_filter_unlinked),
-            selected = onlyUnlinked,
-            onClick = { onlyUnlinked = true },
-          )
-        }
-        if (filtered.isEmpty()) {
-          Text(
-            text = stringResource(R.string.bookmark_javid_catalog_empty),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 12.dp),
-          )
-        } else {
-          LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            items(filtered, key = { it.groupKey }) { entry ->
-              val isLinked = !entry.playableUri.isNullOrBlank()
-              Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
+          items(filtered, key = { it.groupKey }) { entry ->
+            val isLinked = !entry.playableUri.isNullOrBlank()
+            Surface(
+              shape = RoundedCornerShape(10.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
               ) {
-                Column(
-                  modifier = Modifier.padding(10.dp),
-                  verticalArrangement = Arrangement.spacedBy(6.dp),
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Text(
-                      text = entry.javidCode,
-                      style = MaterialTheme.typography.titleSmall,
-                      fontWeight = FontWeight.Bold,
-                      color = MaterialTheme.colorScheme.primary,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                      modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                      text = stringResource(R.string.bookmark_preset_count_fmt, entry.bookmarkCount),
-                      style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  }
-                  val subLabel =
-                    when {
-                      isLinked -> entry.mediaTitle?.takeIf { it.isNotBlank() } ?: entry.sourceLabel
-                      entry.sourceLabel.isNotBlank() -> "${entry.sourceLabel} • Unlinked"
-                      else -> stringResource(R.string.bookmark_gallery_unlinked_status)
-                    }
-                  if (subLabel.isNotBlank()) {
-                    Text(
-                      text = subLabel,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                  if (entry.tags.isNotEmpty()) {
-                    Text(
-                      text = entry.tags.joinToString(" • ") { "#$it" },
-                      style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.secondary,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                  FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                  ) {
-                    if (onSelectGroupForGallery != null) {
-                      FilledTonalButton(
-                        onClick = {
-                          onSelectGroupForGallery(entry)
-                          onDismiss()
-                        },
-                      ) {
-                        Text(stringResource(R.string.bookmark_javid_view_bookmarks))
+                  Text(
+                    text = entry.javidCode,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                  )
+                  Text(
+                    text = stringResource(R.string.bookmark_preset_count_fmt, entry.bookmarkCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                val metaLine =
+                  buildString {
+                    val primaryMeta =
+                      when {
+                        isLinked -> entry.mediaTitle?.takeIf { it.isNotBlank() } ?: entry.sourceLabel
+                        entry.sourceLabel.isNotBlank() -> "${entry.sourceLabel} • Unlinked"
+                        else -> stringResource(R.string.bookmark_gallery_unlinked_status)
                       }
+                    append(primaryMeta)
+                    if (entry.tags.isNotEmpty()) {
+                      if (isNotEmpty()) append("  •  ")
+                      append(entry.tags.joinToString(" ") { "#$it" })
                     }
-                    OutlinedButton(
-                      onClick = { vaultPickEntry = entry },
-                    ) {
-                      Icon(Icons.RoundedFilled.Videocam, contentDescription = null, modifier = Modifier.size(15.dp))
-                      Spacer(Modifier.size(4.dp))
-                      Text(stringResource(R.string.bookmark_gallery_link_vault_video))
-                    }
-                    OutlinedButton(
+                  }
+                if (metaLine.isNotBlank()) {
+                  Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                val compactButtonPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                FlowRow(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  if (onSelectGroupForGallery != null) {
+                    FilledTonalButton(
                       onClick = {
-                        pendingAttachEntry = entry
-                        attachVideoLauncher.launch(arrayOf("video/*", "*/*"))
+                        onSelectGroupForGallery(entry)
+                        onDismiss()
                       },
+                      contentPadding = compactButtonPadding,
+                      modifier = Modifier.heightIn(min = 32.dp),
                     ) {
-                      Icon(Icons.RoundedFilled.FolderOpen, contentDescription = null, modifier = Modifier.size(15.dp))
-                      Spacer(Modifier.size(4.dp))
-                      Text(stringResource(R.string.bookmark_javid_attach_video))
+                      Text(
+                        stringResource(R.string.bookmark_javid_view_bookmarks),
+                        style = MaterialTheme.typography.labelMedium,
+                      )
                     }
-                    OutlinedButton(
-                      enabled = !syncProgress.active,
+                  }
+                  OutlinedButton(
+                    onClick = { vaultPickEntry = entry },
+                    contentPadding = compactButtonPadding,
+                    modifier = Modifier.heightIn(min = 32.dp),
+                  ) {
+                    Icon(Icons.RoundedFilled.Videocam, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                      stringResource(R.string.bookmark_gallery_link_vault_video),
+                      style = MaterialTheme.typography.labelMedium,
+                    )
+                  }
+                  OutlinedButton(
+                    onClick = {
+                      pendingAttachEntry = entry
+                      attachVideoLauncher.launch(arrayOf("video/*", "*/*"))
+                    },
+                    contentPadding = compactButtonPadding,
+                    modifier = Modifier.heightIn(min = 32.dp),
+                  ) {
+                    Icon(Icons.RoundedFilled.FolderOpen, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                      stringResource(R.string.bookmark_javid_attach_video),
+                      style = MaterialTheme.typography.labelMedium,
+                    )
+                  }
+                  OutlinedButton(
+                    enabled = !syncProgress.active,
+                    onClick = {
+                      scope.launch {
+                        syncRepository
+                          .syncSingleJavidFromPcHub(entry.javidCode.ifBlank { entry.groupKey })
+                          .onSuccess { res ->
+                            Toast.makeText(
+                              context,
+                              context.getString(
+                                R.string.bookmark_javid_pulled_toast,
+                                entry.javidCode,
+                                res.inserted,
+                                res.updated,
+                                res.thumbnailsDownloaded,
+                              ),
+                              Toast.LENGTH_LONG,
+                            ).show()
+                          }.onFailure { err ->
+                            Toast.makeText(
+                              context,
+                              context.getString(
+                                R.string.bookmark_gallery_sync_failed,
+                                err.message ?: "Error",
+                              ),
+                              Toast.LENGTH_LONG,
+                            ).show()
+                          }
+                      }
+                    },
+                    contentPadding = compactButtonPadding,
+                    modifier = Modifier.heightIn(min = 32.dp),
+                  ) {
+                    Icon(
+                      Icons.RoundedFilled.CloudDownload,
+                      contentDescription = null,
+                      modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                      stringResource(R.string.bookmark_javid_pull_pc),
+                      style = MaterialTheme.typography.labelMedium,
+                    )
+                  }
+                  val validUrl =
+                    entry.sourceUrl?.takeIf {
+                      it.startsWith("http://", ignoreCase = true) ||
+                        it.startsWith("https://", ignoreCase = true)
+                    }
+                  if (validUrl != null) {
+                    TextButton(
                       onClick = {
-                        scope.launch {
-                          syncRepository
-                            .syncSingleJavidFromPcHub(entry.javidCode.ifBlank { entry.groupKey })
-                            .onSuccess { res ->
-                              Toast.makeText(
-                                context,
-                                context.getString(
-                                  R.string.bookmark_javid_pulled_toast,
-                                  entry.javidCode,
-                                  res.inserted,
-                                  res.updated,
-                                  res.thumbnailsDownloaded,
-                                ),
-                                Toast.LENGTH_LONG,
-                              ).show()
-                            }.onFailure { err ->
-                              Toast.makeText(
-                                context,
-                                context.getString(
-                                  R.string.bookmark_gallery_sync_failed,
-                                  err.message ?: "Error",
-                                ),
-                                Toast.LENGTH_LONG,
-                              ).show()
-                            }
+                        runCatching {
+                          context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(validUrl)))
                         }
                       },
+                      contentPadding = compactButtonPadding,
+                      modifier = Modifier.heightIn(min = 32.dp),
                     ) {
-                      Icon(
-                        Icons.RoundedFilled.CloudDownload,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp),
-                      )
+                      Icon(Icons.RoundedFilled.Link, contentDescription = null, modifier = Modifier.size(14.dp))
                       Spacer(Modifier.size(4.dp))
-                      Text(stringResource(R.string.bookmark_javid_pull_pc))
-                    }
-                    val validUrl =
-                      entry.sourceUrl?.takeIf {
-                        it.startsWith("http://", ignoreCase = true) ||
-                          it.startsWith("https://", ignoreCase = true)
-                      }
-                    if (validUrl != null) {
-                      TextButton(
-                        onClick = {
-                          runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(validUrl)))
-                          }
-                        },
-                      ) {
-                        Icon(Icons.RoundedFilled.Link, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.size(4.dp))
-                        Text(stringResource(R.string.bookmark_gallery_open_url))
-                      }
+                      Text(
+                        stringResource(R.string.bookmark_gallery_open_url),
+                        style = MaterialTheme.typography.labelMedium,
+                      )
                     }
                   }
                 }
@@ -394,81 +413,72 @@ internal fun JavidCatalogDialog(
           }
         }
       }
-    },
-    confirmButton = {
-      TextButton(onClick = onDismiss) {
-        Text(stringResource(R.string.generic_ok))
-      }
-    },
-  )
+    }
+  }
 
   vaultPickEntry?.let { entry ->
-    AppAlertDialog(
+    AppAdaptiveModal(
       onDismissRequest = { vaultPickEntry = null },
-      title = { Text(stringResource(R.string.bookmark_gallery_link_vault_video)) },
-      text = {
-        if (vaultVideos.isEmpty()) {
-          Text(
-            text = stringResource(R.string.bookmark_gallery_no_vault_videos),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        } else {
-          LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            items(vaultVideos, key = { it.id }) { video ->
-              Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                      vaultPickEntry = null
-                      scope.launch {
-                        syncRepository
-                          .linkOrphanGroupToUri(
-                            groupKey = entry.groupKey,
-                            uri = Uri.fromFile(File(video.secureFilePath)),
-                            overridePresetCode = entry.javidCode,
-                            overrideSourceUrl = entry.sourceUrl,
-                          )
-                          .onSuccess { linked ->
-                            Toast.makeText(
-                              context,
-                              context.getString(R.string.bookmark_gallery_linked_toast, linked.displayName, linked.bookmarkCount),
-                              Toast.LENGTH_LONG,
-                            ).show()
-                          }.onFailure { err ->
-                            Toast.makeText(
-                              context,
-                              err.message ?: context.getString(R.string.bookmark_gallery_unavailable),
-                              Toast.LENGTH_SHORT,
-                            ).show()
-                          }
-                      }
-                    },
-              ) {
-                Text(
-                  text = video.fileName,
-                  style = MaterialTheme.typography.bodyMedium,
-                  maxLines = 2,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                )
-              }
+      title = stringResource(R.string.bookmark_gallery_link_vault_video),
+      subtitle = entry.javidCode,
+    ) { _ ->
+      if (vaultVideos.isEmpty()) {
+        Text(
+          text = stringResource(R.string.bookmark_gallery_no_vault_videos),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(16.dp),
+        )
+      } else {
+        LazyColumn(
+          modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          items(vaultVideos, key = { it.id }) { video ->
+            Surface(
+              shape = RoundedCornerShape(8.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .clickable {
+                    vaultPickEntry = null
+                    scope.launch {
+                      syncRepository
+                        .linkOrphanGroupToUri(
+                          groupKey = entry.groupKey,
+                          uri = Uri.fromFile(File(video.secureFilePath)),
+                          overridePresetCode = entry.javidCode,
+                          overrideSourceUrl = entry.sourceUrl,
+                        )
+                        .onSuccess { linked ->
+                          Toast.makeText(
+                            context,
+                            context.getString(R.string.bookmark_gallery_linked_toast, linked.displayName, linked.bookmarkCount),
+                            Toast.LENGTH_LONG,
+                          ).show()
+                        }.onFailure { err ->
+                          Toast.makeText(
+                            context,
+                            err.message ?: context.getString(R.string.bookmark_gallery_unavailable),
+                            Toast.LENGTH_SHORT,
+                          ).show()
+                        }
+                    }
+                  },
+            ) {
+              Text(
+                text = video.fileName,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              )
             }
           }
         }
-      },
-      confirmButton = {
-        TextButton(onClick = { vaultPickEntry = null }) {
-          Text(stringResource(android.R.string.cancel))
-        }
-      },
-    )
+      }
+    }
   }
 }
 

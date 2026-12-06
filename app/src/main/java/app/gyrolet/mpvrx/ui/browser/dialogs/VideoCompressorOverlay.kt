@@ -1622,9 +1622,12 @@ private fun CompressorIssueSurface(
           Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
           if (!logs.isNullOrBlank()) {
             HorizontalDivider()
+            val maxLogHeight =
+              (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.40f)
+                .coerceIn(100.dp, 360.dp)
             Text(
               logs,
-              modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+              modifier = Modifier.heightIn(max = maxLogHeight).verticalScroll(rememberScrollState()),
               style = MaterialTheme.typography.bodySmall,
             )
           }

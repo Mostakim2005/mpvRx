@@ -409,5 +409,17 @@ GitHub Actions is the only verification path; local Gradle builds and unit tests
 
 ## 5. Recipes: How to Add New Things Safely
 
-* **Dual-Orientation Preview Rule:**
+* **Recipes:**
   * When generating UI previews or mocks, ALWAYS generate separate Portrait and Landscape versions with their dedicated proportions and controls.
+
+### Adaptive Modals, Surface Reattach Memory Hygiene, And Vault Cleanup
+* **How It Works (Plain English):**
+  * **Adaptive Full-Viewport Modals:** `AppAdaptiveModal` (`usePlatformDefaultWidth = false`, `decorFitsSystemWindows = false`) hosts large multi-item flows (`JavidCatalogDialog`, 2-pane `BookmarkPresetDialog`, `VaultDataManagerDialog`, Vault video pickers) while compact panels (`DraggablePanel`, `DelayCardContent`, `AppAlertDialog`) and list pickers tighten metrics on `< 480dp` landscape screens.
+  * **Surface Reattach `GL_OUT_OF_MEMORY` Guard:** `PlaybackSession.bindSurface` trims `BitmapMemoryCaches` prior to `MPVLib.attachSurface`, defers `restoreSuspendedVideoTrackLocked` via `Choreographer.postFrameCallback` until the native window stabilizes, and tracks `PlaybackSessionState.videoReconfiguring` via `vo-configured` so `PlayerControls` suppresses live `playerKyantBackdrop` sampling during video reconfiguration.
+  * **Restore Loop & Leak Cleanup:** `DurableStorageManager.isInternalOrAppStorePath` blocks restores into `.vault/` or app-private paths, falling back to `Movies/Restored`; `SecureFolderRepository.finalizeMovedInPublicCleanup` + `SecureBookmarkStore.prunePublicMetadataLeaks` strip moved media/tags out of public `bookmark_tag_memory` and refs, while `autoLinkVaultMediaToExistingGroup` links `[VIDEO_ID]` files inside unlocked Primary Vault only.
+* **Code Anchors (Grep Targets):**
+  * `app/src/main/java/app/gyrolet/mpvrx/presentation/components/AppAdaptiveModal.kt` :: `AppAdaptiveModal`
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/player/PlaybackSession.kt` :: `bindSurface`, `PlaybackSessionState`
+  * `app/src/main/java/app/gyrolet/mpvrx/domain/storage/DurableStorageManager.kt` :: `isInternalOrAppStorePath`
+  * `app/src/main/java/app/gyrolet/mpvrx/domain/bookmark/JavidFilenameMatcher.kt` :: `JavidFilenameMatcher`
+

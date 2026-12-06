@@ -175,8 +175,11 @@ internal fun GoogleFontsSheet(
       )
       HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
+      val maxFontsHeight =
+        (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.56f)
+          .coerceIn(140.dp, 520.dp)
       LazyColumn(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(max = maxFontsHeight),
         contentPadding = PaddingValues(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {

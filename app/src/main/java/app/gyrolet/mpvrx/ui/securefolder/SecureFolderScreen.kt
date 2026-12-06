@@ -258,6 +258,7 @@ data object SecureFolderScreen : Screen {
       topBar = {
         BrowserTopBar(
           title = stringResource(R.string.secure_folder_title),
+          forceHeadlineSmall = true,
           isInSelectionMode = isInSelectionMode,
           selectedCount = selectedIds.size,
           totalCount = media.size,

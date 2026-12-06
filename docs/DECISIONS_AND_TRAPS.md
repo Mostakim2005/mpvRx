@@ -371,3 +371,25 @@ Room `rename` / `updateThumbnail` queries originally omitted `updatedAt` (preven
   * `app/src/main/java/app/gyrolet/mpvrx/domain/bookmark/BookmarkMediaMatcher.kt` :: `extractJvidCode`
   * `app/src/main/java/app/gyrolet/mpvrx/domain/bookmark/BookmarkPresetArchive.kt` :: `parseJsonImport`
 
+---
+
+### Vault Restore Paths, Active DAO Routing, And Public Tag Leak Guard
+* **Trap:** Storing legacy internal or `.vault/` paths in `originalPath` causes `resolveRestoreTarget` to write restored videos straight back into a scanned vault folder so next startup re-encrypts them; calling `dao.deleteById` instead of `activeDao().deleteById` fails in Decoy mode; and checking async `isCurrentMediaSecure.value` instead of synchronous `isCurrentlySecure()` in `PlayerViewModel` can write Vault tags/bookmarks into Normal Mode `bookmark_tag_memory`.
+* **Fix:** Reject `DurableStorageManager.isInternalOrAppStorePath` in both migration (`DurableVaultMigration`) and restore resolution (`SecureFolderRepository.resolveRestoreTargetWithFallback`), scrub orphaned `.dat.tmp` files when `!hasActiveTransfer()`, prune orphaned public `bookmark_tag_memory` & refs via `SecureBookmarkStore.prunePublicMetadataLeaks`, and gate `[VIDEO_ID]` auto-linking strictly to Primary Vault (`!SecureFolderSession.isDecoyUnlocked && SecureFolderSession.isPrimaryUnlocked`).
+* **Protected Code Anchors (Grep Targets):**
+  * `app/src/main/java/app/gyrolet/mpvrx/domain/storage/DurableStorageManager.kt` :: `isInternalOrAppStorePath`
+  * `app/src/main/java/app/gyrolet/mpvrx/database/repository/SecureFolderRepository.kt` :: `resolveRestoreTargetWithFallback`, `finalizeMovedInPublicCleanup`, `runVaultAndLeakHygiene`
+  * `app/src/main/java/app/gyrolet/mpvrx/domain/bookmark/SecureBookmarkStore.kt` :: `prunePublicMetadataLeaks`, `autoLinkVaultMediaToExistingGroup`
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/player/PlayerViewModel.kt` :: `isCurrentlySecure`
+
+---
+
+### Defer Surface Reattach Video Restore And Suppress Reconfig Glass Backdrop
+* **Trap:** Restoring `vid` synchronously inside the 16ms `bindSurface` native loop while `SurfaceView`/`TextureView` and bitmap caches still occupy GPU memory triggers `GL_OUT_OF_MEMORY` during rapid orientation/reattach transitions.
+* **Fix:** Trim `BitmapMemoryCaches` on `PlayerActivity.onStop` and prior to `MPVLib.attachSurface`, defer `restoreSuspendedVideoTrackLocked` via `Choreographer.getInstance().postFrameCallback`, and expose `PlaybackSessionState.videoReconfiguring` (`vo-configured`) to disable `playerKyantBackdrop` live video sampling during reconfiguration.
+* **Protected Code Anchors (Grep Targets):**
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/player/PlaybackSession.kt` :: `bindSurface`, `PlaybackSessionState`
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/player/PlayerActivity.kt` :: `onStop`
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/player/controls/PlayerControls.kt` :: `PlayerControls`
+
+

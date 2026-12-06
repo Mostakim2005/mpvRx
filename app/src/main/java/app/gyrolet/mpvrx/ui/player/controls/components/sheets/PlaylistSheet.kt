@@ -477,9 +477,12 @@ fun PlaylistSheet(
               }
             }
 
+          val maxPlaylistHeight =
+            (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.56f)
+              .coerceIn(140.dp, PLAYLIST_VISIBLE_ROWS_HEIGHT)
           LazyColumn(
             state = lazyListState,
-            modifier = Modifier.fillMaxWidth().heightIn(max = PLAYLIST_VISIBLE_ROWS_HEIGHT),
+            modifier = Modifier.fillMaxWidth().heightIn(max = maxPlaylistHeight),
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(AppConnectedShapeTokens.spacing),
           ) {

@@ -160,9 +160,12 @@ internal fun MediaThumbnailTab(video: Video, onValue: (String, String) -> Unit) 
     verticalArrangement = Arrangement.spacedBy(AppConnectedShapeTokens.spacing),
   ) {
     item(key = "preview") {
+      val maxPreviewHeight =
+        (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.45f)
+          .coerceIn(140.dp, 360.dp)
       Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Box(
-          Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 360.dp).padding(MaterialTheme.spacing.medium),
+          Modifier.fillMaxWidth().heightIn(min = 120.dp, max = maxPreviewHeight).padding(MaterialTheme.spacing.medium),
           contentAlignment = Alignment.Center,
         ) {
           val preview = info?.preview
@@ -171,7 +174,7 @@ internal fun MediaThumbnailTab(video: Video, onValue: (String, String) -> Unit) 
               bitmap = preview.asImageBitmap(),
               contentDescription = stringResource(R.string.thumbnail_preview_description, video.displayName),
               contentScale = ContentScale.Fit,
-              modifier = Modifier.fillMaxWidth().heightIn(max = 328.dp),
+              modifier = Modifier.fillMaxWidth().heightIn(max = (maxPreviewHeight - 32.dp).coerceAtLeast(100.dp)),
             )
           } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small)) {

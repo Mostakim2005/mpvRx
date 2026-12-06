@@ -186,8 +186,11 @@ fun SnapshotMoveTargetDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(R.string.snapshot_move_to_folder)) },
     text = {
+      val maxListHeight =
+        (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.55f)
+          .coerceIn(140.dp, 480.dp)
       LazyColumn(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight),
         verticalArrangement = Arrangement.spacedBy(2.dp),
       ) {
         item(key = "root") {
