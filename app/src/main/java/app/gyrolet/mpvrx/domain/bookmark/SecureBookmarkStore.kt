@@ -1440,7 +1440,7 @@ class SecureBookmarkStore(
           }.maxByOrNull { it.updatedAt }
           ?: return@withContext null
 
-      val existingLink = dao.findLinkedGroupKey(vaultMediaId)?.let(::dec)
+      val existingLink = dao.findLinkedGroupKey(vaultMediaId)
       if (existingLink == matched.groupKey) return@withContext matched.groupKey
 
       val now = System.currentTimeMillis()
@@ -1454,11 +1454,11 @@ class SecureBookmarkStore(
         ).toSecure(),
       )
       dao.upsertMediaLink(
-        BookmarkMediaLinkEntity(
+        SecureBookmarkMediaLinkEntity(
           mediaId = vaultMediaId,
           groupKey = matched.groupKey,
           updatedAt = now,
-        ).toSecure(),
+        ),
       )
       matched.groupKey
     }
