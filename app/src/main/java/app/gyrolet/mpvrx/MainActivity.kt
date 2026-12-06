@@ -334,10 +334,12 @@ open class MainActivity : AppCompatActivity() {
       } else {
         MpvrxTheme(transitionState = themeTransitionState) {
           AppWallpaperHost {
+            val browserPreferences = org.koin.compose.koinInject<app.gyrolet.mpvrx.preferences.BrowserPreferences>()
+            val showMusicFeatures by browserPreferences.showMusicFeatures.collectAsState()
             val musicSheet = rememberInAppMusicSheetState()
             // Reserve the system button area once for every destination and overlay.
             // Consuming it here lets nested Scaffolds/sheets avoid adding it twice.
-            CompositionLocalProvider(LocalInAppMusicSheet provides musicSheet) {
+            CompositionLocalProvider(LocalInAppMusicSheet provides musicSheet.takeIf { showMusicFeatures }) {
               Surface(
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(
                   WindowInsets.tappableElement.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
@@ -348,7 +350,9 @@ open class MainActivity : AppCompatActivity() {
               }
             }
             // Above the browser and outside its inset padding: the music player fills the window.
-            InAppMusicPlayerSheet(musicSheet)
+            if (showMusicFeatures) {
+              InAppMusicPlayerSheet(musicSheet)
+            }
             RemotePairingPrompt()
             if (showRendererBuildNotice) {
               val acknowledgeNotice = {

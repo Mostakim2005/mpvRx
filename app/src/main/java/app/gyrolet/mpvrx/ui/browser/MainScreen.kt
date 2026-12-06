@@ -232,7 +232,9 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
   override fun Content() {
     val backStack = LocalBackStack.current
     val appearancePreferences = koinInject<AppearancePreferences>()
+    val browserPreferences = koinInject<app.gyrolet.mpvrx.preferences.BrowserPreferences>()
     val playerPreferences = koinInject<PlayerPreferences>()
+    val showMusicFeatures by browserPreferences.showMusicFeatures.collectAsState()
     val navStyle by playerPreferences.appNavStyle.collectAsState()
     val animSpeed by playerPreferences.animationSpeed.collectAsState()
     val duration = navigationDurationMillis(animSpeed)
@@ -271,9 +273,9 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
 
     val bottomNavigationOrder by appearancePreferences.bottomNavigationOrder.collectAsState()
     val visibleTabs =
-      remember(showMusicTab, showProfileTab, showNetworkTab, showJellyfinTab, bottomNavigationOrder) {
+      remember(showMusicFeatures, showMusicTab, showProfileTab, showNetworkTab, showJellyfinTab, bottomNavigationOrder) {
         mainNavigationTabs(
-          showMusic = showMusicTab,
+          showMusic = showMusicFeatures && showMusicTab,
           showProfile = showProfileTab,
           showNetwork = showNetworkTab,
           showJellyfin = showJellyfinTab,
@@ -387,8 +389,9 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
     val targetPage = pagerState.targetPage.coerceIn(0, (visibleTabs.size - 1).coerceAtLeast(0))
     val selectedTab = visibleTabs.getOrNull(targetPage) ?: visibleTabs.firstOrNull() ?: MainTab.HOME
 
-    LaunchedEffect(persistentSelectedTab, localMusicTabs) {
-      if (persistentSelectedTab == MainTab.MUSIC &&
+    LaunchedEffect(showMusicFeatures, persistentSelectedTab, localMusicTabs) {
+      if (showMusicFeatures &&
+        persistentSelectedTab == MainTab.MUSIC &&
         localMusicTabs.isNotEmpty() &&
         musicLibraryViewModel.selectedTab.value !in localMusicTabs
       ) {
@@ -633,7 +636,7 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
               val tab = visibleTabs.getOrNull(page) ?: return@NavigationPager
               when (tab) {
                 MainTab.HOME -> FolderListScreen.Content()
-                MainTab.MUSIC -> {
+                MainTab.MUSIC -> if (showMusicFeatures) {
                   if (musicSourceProvider == MusicSourceProvider.JELLYFIN) {
                     val jellyfinUiState by jellyfinViewModel.uiState.collectAsStateWithLifecycle()
                     if (jellyfinUiState.activeServer == null) {

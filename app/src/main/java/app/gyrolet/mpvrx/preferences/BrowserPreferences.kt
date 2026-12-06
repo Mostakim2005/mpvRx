@@ -174,6 +174,7 @@ class BrowserPreferences(
 
   // Maximum single-child folder levels skipped in one Tree View navigation step.
   val treeFlattenDepth = preferenceStore.getEnum("tree_flatten_depth", TreeFlattenDepth.Unlimited)
+  val showMusicFeatures = preferenceStore.getBoolean("show_music_features", false)
   val includeAudioBrowser = preferenceStore.getBoolean("include_audio_browser", false)
   val includeImagesInBrowser = preferenceStore.getBoolean("include_images_in_browser", false)
   val minimumAudioDurationSeconds = preferenceStore.getInt("minimum_audio_duration_seconds", 0)

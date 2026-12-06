@@ -2585,6 +2585,12 @@ class PlayerActivity :
       Log.e(TAG, "Error during onStop", e)
     }
 
+    if (!isChangingConfigurations && ownsPlaybackSession()) {
+      app.gyrolet.mpvrx.utils.memory.BitmapMemoryCaches.trimMemory(
+        android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND,
+      )
+    }
+
     // SurfaceView receives surfaceDestroyed when Android reclaims its renderer. Keep a valid
     // paused native Surface across Recents instead of gratuitously resetting the decoder.
     // TextureView, screen-off, Activity finish, and active background audio still detach.

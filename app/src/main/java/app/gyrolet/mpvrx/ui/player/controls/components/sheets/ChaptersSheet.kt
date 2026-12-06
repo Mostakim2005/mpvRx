@@ -309,6 +309,11 @@ internal fun PlaybackBookmarkEditor(viewModel: PlayerViewModel, onSaved: () -> U
     keyboardController?.hide()
     hideImeWindow(localView, editorActivity)
   }
+  val scheduleImeRetries = {
+    val hostDecor = editorActivity?.window?.decorView
+    hostDecor?.postDelayed({ hideImeWindow(null, editorActivity) }, 150L)
+    hostDecor?.postDelayed({ hideImeWindow(null, editorActivity) }, 400L)
+  }
   // On phone-sized screens, hold portrait while editing so the IME does not crush the sheet,
   // then hide the keyboard and restore the prior orientation on close
   // (TRAP: Portrait-Only-Editors-Must-Restore-Orientation).
@@ -322,11 +327,8 @@ internal fun PlaybackBookmarkEditor(viewModel: PlayerViewModel, onSaved: () -> U
       if (editorActivity != null && shouldForcePortrait && previous != null && previous != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
         editorActivity.requestedOrientation = previous
       }
-      // Run once more after orientation/sheet window detachment completes so Android's IME never sticks.
-      editorActivity?.window?.decorView?.postDelayed(
-        { hideImeWindow(null, editorActivity) },
-        140L,
-      )
+      // Run twice after orientation/sheet window detachment completes so Android's IME never sticks.
+      scheduleImeRetries()
     }
   }
   val isNewDraft = bookmark.id == 0L
@@ -386,6 +388,7 @@ internal fun PlaybackBookmarkEditor(viewModel: PlayerViewModel, onSaved: () -> U
     onDismissRequest = {
       if (!saving) {
         hideKeyboardAndClearFocus()
+        scheduleImeRetries()
         onDismiss()
       }
     },
@@ -440,6 +443,7 @@ internal fun PlaybackBookmarkEditor(viewModel: PlayerViewModel, onSaved: () -> U
         TextButton(
           onClick = {
             hideKeyboardAndClearFocus()
+            scheduleImeRetries()
             onDismiss()
           },
           enabled = !saving,
@@ -459,6 +463,8 @@ internal fun PlaybackBookmarkEditor(viewModel: PlayerViewModel, onSaved: () -> U
               try {
                 viewModel.savePlaybackBookmark(bookmark, resolvedTitle, finalTags)
                 hideKeyboardAndClearFocus()
+                scheduleImeRetries()
+                kotlinx.coroutines.delay(40L)
                 haptics.confirm()
                 onSaved()
               } catch (cancelled: CancellationException) {

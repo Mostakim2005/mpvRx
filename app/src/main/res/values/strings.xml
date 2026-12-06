@@ -122,6 +122,8 @@
   <string name="pref_appearance_show_network_thumbnails_summary">Generate thumbnails for network streams (May increase data usage on mobile networks)</string>
   <string name="pref_nav_music_title">Show Music tab</string>
   <string name="pref_nav_music_summary">Show or hide Music in the bottom navigation bar</string>
+  <string name="pref_show_music_features_title">Music, Audiobook &amp; Navidrome UI</string>
+  <string name="pref_show_music_features_summary">Show the Music library tab, in-app music sheet, Audiobookshelf, and Navidrome integrations. Audio files opened directly still play.</string>
   <string name="pref_nav_network_title">Show Network tab</string>
   <string name="pref_nav_network_summary">Show or hide Network in the bottom navigation bar</string>
   <string name="pref_nav_jellyfin_title">Show Jellyfin tab</string>
@@ -3393,5 +3395,6 @@
   <string name="vault_data_manager_deleted_toast">Permanently deleted %1$d item(s)</string>
   <string name="player_portrait_cap_fmt">Video %1$d%%</string>
   <string name="player_quick_seek_desc">Seek %1$s</string>
+  <string name="btn_label_control_drawer">Control drawer</string>
   <string name="toast_media_file_missing">This file no longer exists; the list will refresh.</string>
 </resources>

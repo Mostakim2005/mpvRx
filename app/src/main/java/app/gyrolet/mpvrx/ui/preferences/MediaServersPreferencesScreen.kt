@@ -81,6 +81,8 @@ object MediaServersPreferencesScreen : Screen {
     val context = LocalContext.current
     val backStack = LocalBackStack.current
     val appearancePreferences = koinInject<AppearancePreferences>()
+    val browserPreferences = koinInject<app.gyrolet.mpvrx.preferences.BrowserPreferences>()
+    val showMusicFeatures by browserPreferences.showMusicFeatures.collectAsState()
 
     val jellyfinViewModel: JellyfinViewModel =
       viewModel(factory = JellyfinViewModel.factory(context.applicationContext as Application))
@@ -424,8 +426,9 @@ object MediaServersPreferencesScreen : Screen {
             }
           }
 
-          // --- NAVIDROME SECTION ---
-          item {
+          if (showMusicFeatures) {
+            // --- NAVIDROME SECTION ---
+            item {
             PreferenceSectionHeader(position = PreferenceSectionPosition.Middle, 
               title = stringResource(R.string.pref_navidrome_title),
             )
@@ -785,6 +788,7 @@ object MediaServersPreferencesScreen : Screen {
                 }
               }
             }
+          }
           }
         }
       }

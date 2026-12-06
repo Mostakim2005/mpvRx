@@ -939,12 +939,18 @@ object AppearancePreferencesScreen : Screen {
           }
 
           item {
+            val showMusicFeatures by browserPreferences.showMusicFeatures.collectAsState()
             val showMusicTab by preferences.showMusicTab.collectAsState()
             val showProfileTab by preferences.showProfileTab.collectAsState()
             val showNetworkTab by preferences.showNetworkTab.collectAsState()
             val showJellyfinTab by preferences.showJellyfinTab.collectAsState()
             val savedOrder by preferences.bottomNavigationOrder.collectAsState()
-            val names = listOf("HOME", "MUSIC", "NETWORK", "JELLYFIN", "PROFILE")
+            val names =
+              if (showMusicFeatures) {
+                listOf("HOME", "MUSIC", "NETWORK", "JELLYFIN", "PROFILE")
+              } else {
+                listOf("HOME", "NETWORK", "JELLYFIN", "PROFILE")
+              }
             val ordered =
               listOf("HOME") +
                 (savedOrder.filter { it in names } + names)
@@ -960,6 +966,22 @@ object AppearancePreferencesScreen : Screen {
               }
             }
             ExpressivePreferenceGroup {
+              SwitchPreference(
+                modifier = Modifier.settingsSearchTarget(R.string.pref_show_music_features_title),
+                value = showMusicFeatures,
+                onValueChange = { enabled ->
+                  browserPreferences.showMusicFeatures.set(enabled)
+                  MediaLibraryEvents.notifyChanged()
+                },
+                title = { Text(stringResource(R.string.pref_show_music_features_title)) },
+                summary = {
+                  Text(
+                    stringResource(R.string.pref_show_music_features_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+              )
+              PreferenceDivider()
               ReorderableTabPreferences(
                 tabs = tabItems,
                 onEnabledChange = { id, enabled ->

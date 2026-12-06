@@ -107,42 +107,6 @@ internal fun PlayerControlDrawer(
     ),
   ) {
     AnimatedVisibility(
-      visible = controlsVisible && buttons.isNotEmpty() && !panelVisible,
-      modifier = Modifier.align(AbsoluteAlignment.CenterRight),
-      enter =
-        if (reducedMotion) {
-          fadeIn(animationSpec = tween(90))
-        } else {
-          fadeIn(animationSpec = AppMotion.Effect.Alpha) +
-            slideInHorizontally(
-              animationSpec =
-                spring(
-                  dampingRatio = AppMotion.Spatial.Expressive.dampingRatio,
-                  stiffness = AppMotion.Spatial.Expressive.stiffness,
-                ),
-            ) { it / 2 }
-        },
-      exit =
-        if (reducedMotion) {
-          fadeOut(animationSpec = tween(70))
-        } else {
-          fadeOut(animationSpec = AppMotion.Effect.Alpha) +
-            slideOutHorizontally(
-              animationSpec =
-                spring(
-                  dampingRatio = AppMotion.Spatial.Standard.dampingRatio,
-                  stiffness = AppMotion.Spatial.Standard.stiffness,
-                ),
-            ) { it / 2 }
-        },
-    ) {
-      PlayerControlEdgeHandle(
-        enabled = controlsVisible,
-        onOpen = openPanel,
-      )
-    }
-
-    AnimatedVisibility(
       visible = panelVisible,
       modifier = Modifier.fillMaxSize(),
       enter =

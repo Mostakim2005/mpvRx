@@ -696,6 +696,7 @@ fun PlayerControls(
       PlayerButton.CURRENT_CHAPTER -> portrait || chapters.isNotEmpty()
       PlayerButton.PICTURE_IN_PICTURE -> !isAudioOnly
       PlayerButton.SHUFFLE -> hasPlaylistSupport
+      PlayerButton.EXTRA_CONTROLS -> showControlsDrawer
       else -> true
     }
   }
@@ -722,6 +723,7 @@ fun PlayerControls(
           PlayerButton.PICTURE_IN_PICTURE -> !isAudioOnly
           PlayerButton.VIDEO_QUALITY -> showVideoQualitySelector
           PlayerButton.SHUFFLE -> hasPlaylistSupport
+          PlayerButton.EXTRA_CONTROLS -> false
           else -> true
         }
       }
@@ -1037,13 +1039,20 @@ fun PlayerControls(
   val videoBackdrop = key(glassSource, isHdrOutputEnabled, liquidGlassInHdr) {
     // HDR output changes the captured colorspace even when the TextureView stays mounted.
     // A new recorder must not replay pre-HDR pixels or filters over the new output.
-    rememberLayerBackdrop(onDraw = { with(glassSource) { drawVideo() } })
+    rememberLayerBackdrop(
+      onDraw = {
+        if (!playbackSessionState.videoReconfiguring) {
+          with(glassSource) { drawVideo() }
+        }
+      },
+    )
   }
   // Native HDR output is a separate SurfaceView: Kyaant cannot sample it from Compose.
   // Hide the live sampler during mode changes and use the non-sampling frosted treatment.
   val playerKyantBackdrop = videoBackdrop.takeIf {
     enableLiquidGlass &&
       (!isHdrOutputEnabled || liquidGlassInHdr) &&
+      !playbackSessionState.videoReconfiguring &&
       videoSurface?.isTextureSurface == true &&
       videoSurfaceReady &&
       videoFrameReady &&
@@ -1245,6 +1254,11 @@ fun PlayerControls(
         CompositionLocalProvider(
           LocalRippleConfiguration provides playerRippleConfiguration,
           LocalPlayerButtonsClickEvent provides { resetControlsTimestamp = System.currentTimeMillis() },
+          LocalPlayerDrawerToggle provides {
+            if (showControlsDrawer && !areControlsLocked) {
+              setPlayerDrawerShown(!isPlayerDrawerShown)
+            }
+          },
           LocalKyantPlayerBackdrop provides playerKyantBackdrop,
           LocalForceDarkPlayerButtonsBackground provides forceDarkButtonBackground,
           LocalContentColor provides MaterialTheme.colorScheme.onSurface,
@@ -1334,7 +1348,7 @@ fun PlayerControls(
           val hasRightButtons =
             automaticQualityButton || (if (isPortrait) portraitBottomButtons.isNotEmpty() else bottomRightButtons.isNotEmpty())
           val separateBottomActions =
-            if (isPortrait) hasRightButtons else !sharedLandscapeRow && hasBottomActions
+            if (isPortrait) hasRightButtons else !sharedLandscapeRow
           val bottomStack = bottomLayout.bottomToTop
 
           fun measured(
@@ -1605,7 +1619,9 @@ fun PlayerControls(
               (controlsShown || if (isHorizontalSeekActive) showSeekbarDuringHorizontalSeeking else seekBarShown) &&
               !areControlsLocked && !areSlidersShown
           val showQuickSeekStrip = areButtonsVisible
-          val quickSeekBandReservation = if (showQuickSeekStrip) 36.dp else 0.dp
+          val showQuickSeekInLandscapeCenter = showQuickSeekStrip && !isPortrait && !sharedLandscapeRow
+          val showQuickSeekAboveSeekbar = showQuickSeekStrip && !showQuickSeekInLandscapeCenter
+          val quickSeekBandReservation = if (showQuickSeekAboveSeekbar) 32.dp else 0.dp
           val leftCustomButtons = remember(customButtons) { customButtons.filter { it.isLeft } }
           val rightCustomButtons = remember(customButtons) { customButtons.filterNot { it.isLeft } }
           val showLandscapeLeftCustomButtons = areButtonsVisible && !isPortrait && leftCustomButtons.isNotEmpty()
@@ -2350,7 +2366,7 @@ fun PlayerControls(
           }
 
           AnimatedVisibility(
-            visible = showQuickSeekStrip,
+            visible = showQuickSeekAboveSeekbar,
             enter = buildControlsEnterV(controlsAnimStyle, reduceMotion, enterMs) { it },
             exit = buildControlsExitV(controlsAnimStyle, reduceMotion, exitMs) { it },
             modifier =
@@ -2542,10 +2558,21 @@ fun PlayerControls(
                 LandscapeControlsRow(
                   leftButtons = bottomLeftButtons,
                   rightButtons = if (automaticQualityButton) bottomRightButtons + PlayerButton.VIDEO_QUALITY else bottomRightButtons,
-                  playbackWidth = 0.dp,
+                  playbackWidth = if (showQuickSeekInLandscapeCenter) androidx.compose.ui.unit.Dp.Unspecified else 0.dp,
                   modifier = Modifier.onSizeChanged { if (it.height > 0) bottomHeights.rightButtons = it.height },
                   renderButton = renderLandscapeButton,
-                  playbackControls = {},
+                  playbackControls = {
+                    if (showQuickSeekInLandscapeCenter) {
+                      PlayerQuickSeekStrip(
+                        onSeekBy = { offsetSec ->
+                          resetControlsTimestamp = System.currentTimeMillis()
+                          viewModel.seekBy(offsetSec)
+                        },
+                        onSurface = false,
+                        fillWidth = false,
+                      )
+                    }
+                  },
                 )
               }
             }
@@ -3441,6 +3468,7 @@ private fun PlayerQuickSeekStrip(
   onSeekBy: (Int) -> Unit,
   onSurface: Boolean,
   modifier: Modifier = Modifier,
+  fillWidth: Boolean = true,
 ) {
   val containerColor =
     if (onSurface) {
@@ -3462,12 +3490,13 @@ private fun PlayerQuickSeekStrip(
     }
 
   Box(
-    modifier = modifier.fillMaxWidth(),
+    modifier = if (fillWidth) modifier.fillMaxWidth() else modifier,
     contentAlignment = Alignment.Center,
   ) {
     Row(
       modifier =
         Modifier
+          .heightIn(max = 32.dp)
           .horizontalScroll(rememberScrollState()),
       horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -3485,7 +3514,7 @@ private fun PlayerQuickSeekStrip(
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
           )
         }
       }

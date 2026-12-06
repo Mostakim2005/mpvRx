@@ -74,6 +74,7 @@ data class PlaybackSessionState(
   val error: String? = null,
   /** Why the current network media is waiting for data, or null while it plays (or is local). */
   val bufferingReason: BufferingReason? = null,
+  val videoReconfiguring: Boolean = false,
 ) {
   val isBuffering: Boolean
     get() = bufferingReason != null
@@ -564,6 +565,7 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
           initialized = true
           observeProperty("audio-params", MPVLib.MpvFormat.MPV_FORMAT_NODE)
           observeProperty("audio-out-params", MPVLib.MpvFormat.MPV_FORMAT_NODE)
+          observeProperty("vo-configured", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
           startSpatialAudioObserverLocked()
           activeCoreConfigurationKey = coreConfigurationKey
           activeUserScriptsKey = userScriptsKey
@@ -623,6 +625,9 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
       // AudioTrack and its clock stay running while the video decoder/output are replaced.
       // With no Surface attached there is no handoff: a track kept across the Surface loss stays
       // selected so its read-ahead cache is still there when this output comes up.
+      app.gyrolet.mpvrx.utils.memory.BitmapMemoryCaches.trimMemory(
+        android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND,
+      )
       detachRendererSurfaceLocked(surfaceLost = !_state.value.surfaceAttached)
       val token = ++surfaceAttachmentToken
       MPVLib.attachSurface(surface)
@@ -630,6 +635,9 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
       attachedSurfaceWidth = targetWidth
       attachedSurfaceHeight = targetHeight
       attachedSurfaceOwner = owner
+      if (suspendedVideoTrack != null || _state.value.activeGeneration > 0L) {
+        markVideoReconfiguringLocked()
+      }
       updateState { it.copy(surfaceAttached = true) }
 
       // The initial JNI attachSurface() queues wid through mpv_set_option. The
@@ -666,8 +674,11 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
                 // must be the final step, after JNI's window and the new output are usable.
                 if (MPVLib.getPropertyString("current-vo") != desiredVideoOutput) return@withLock false
                 rendererOutputReady = true
-                restoreSuspendedVideoTrackLocked()
-                applyDeferredVideoSelectionLocked()
+                // Defer suspended track restoration across Surface reattach until the window's
+                // animation frame stabilizes below, preventing transient GL_OUT_OF_MEMORY swaps.
+                if (suspendedVideoTrack == null) {
+                  applyDeferredVideoSelectionLocked()
+                }
                 Log.d(TAG, "Android renderer ready: generation=${_state.value.generation}, wid=$windowId")
               }.onFailure {
                 rendererOutputReady = false
@@ -678,12 +689,22 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
             if (ready == null) return@launch
             if (ready) {
               activated = true
-              onRendererReady?.let { callback ->
-                surfaceCallbackHandler.post {
-                  val stillCurrent = nativeLock.withLock {
-                    token == surfaceAttachmentToken && attachedSurfaceOwner === owner && rendererOutputReady
-                  }
-                  if (stillCurrent) callback()
+              surfaceCallbackHandler.post {
+                android.view.Choreographer.getInstance().postFrameCallback {
+                  val callbackToInvoke =
+                    nativeLock.withLock {
+                      val stillCurrent =
+                        token == surfaceAttachmentToken &&
+                          attachedSurfaceOwner === owner &&
+                          rendererOutputReady &&
+                          initialized
+                      if (!stillCurrent) return@withLock null
+                      restoreSuspendedVideoTrackLocked()
+                      applyDeferredVideoSelectionLocked()
+                      clearVideoReconfiguringLocked()
+                      onRendererReady
+                    }
+                  callbackToInvoke?.invoke()
                 }
               }
               return@launch
@@ -2381,6 +2402,23 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
     val effectiveValue =
       if (property == "pause" && _state.value.phase == PlaybackPhase.LOADING) _state.value.paused else value
     if (property == "pause") updateState { it.copy(paused = effectiveValue) }
+    if (property == "vo-configured") {
+      if (!effectiveValue) {
+        val hasVideo =
+          runCatching {
+            nativeLock.withLock {
+              initialized &&
+                (
+                  suspendedVideoTrack != null ||
+                    MPVLib.getPropertyString("vid")?.toIntOrNull()?.let { it > 0 } == true
+                )
+            }
+          }.getOrDefault(false)
+        if (hasVideo) markVideoReconfiguringLocked()
+      } else {
+        clearVideoReconfiguringLocked()
+      }
+    }
     propBoolean.emit(property, effectiveValue)
     if (property in BUFFERING_STATUS_PROPERTIES) refreshBufferingState()
     observerSnapshot().forEach { observer -> runCatching { observer.eventProperty(property, effectiveValue) } }
@@ -2520,6 +2558,7 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
             }
             pendingEofSeekGeneration = null
             applySpatialAudioLocked()
+            clearVideoReconfiguringLocked()
             if (_state.value.phase != PlaybackPhase.STOPPING) {
               val releaseHold = playbackTransitionStartHold
               if (releaseHold ||
@@ -3065,6 +3104,28 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
       }.onFailure { error ->
         Log.w(TAG, "Failed to restore video track ${suspended.id} after Surface reattachment", error)
       }
+  }
+
+  private var videoReconfigResetJob: kotlinx.coroutines.Job? = null
+
+  private fun markVideoReconfiguringLocked() {
+    videoReconfigResetJob?.cancel()
+    if (!_state.value.videoReconfiguring) {
+      updateState { it.copy(videoReconfiguring = true) }
+    }
+    videoReconfigResetJob =
+      nativeEvents.launch {
+        delay(450L)
+        updateState { it.copy(videoReconfiguring = false) }
+      }
+  }
+
+  private fun clearVideoReconfiguringLocked() {
+    videoReconfigResetJob?.cancel()
+    videoReconfigResetJob = null
+    if (_state.value.videoReconfiguring) {
+      updateState { it.copy(videoReconfiguring = false) }
+    }
   }
 
   /**

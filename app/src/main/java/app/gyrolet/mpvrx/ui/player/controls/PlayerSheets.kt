@@ -134,7 +134,33 @@ fun PlayerSheets(
   val configOwnedOptions =
     remember(storedConfigOverrides) { MpvConfigOverride.resolveOptionNames(storedConfigOverrides) }
   val fullyOwnedOptions =
-    when (sheetShown) {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+  val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+  val localView = androidx.compose.ui.platform.LocalView.current
+  var wasBookmarkEditor by remember { mutableStateOf(false) }
+  LaunchedEffect(sheetShown) {
+    if (sheetShown == Sheets.BookmarkEditor) {
+      wasBookmarkEditor = true
+    } else if (wasBookmarkEditor) {
+      wasBookmarkEditor = false
+      focusManager.clearFocus(force = true)
+      keyboardController?.hide()
+      val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+      imm?.hideSoftInputFromWindow(localView.windowToken, 0)
+      val hostActivity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()
+      hostActivity?.window?.let { win ->
+        androidx.core.view.WindowInsetsControllerCompat(win, win.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        imm?.hideSoftInputFromWindow(win.decorView.windowToken, 0)
+      }
+      kotlinx.coroutines.delay(150L)
+      hostActivity?.window?.let { win ->
+        androidx.core.view.WindowInsetsControllerCompat(win, win.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        imm?.hideSoftInputFromWindow(win.decorView.windowToken, 0)
+      }
+    }
+  }
+
+  when (sheetShown) {
       Sheets.Decoders -> MpvConfigControlledFeatures.HARDWARE_DECODER
       Sheets.AmbientConfig -> MpvConfigControlledFeatures.AMBIENT
       Sheets.Equalizer -> setOf("af")
@@ -144,6 +170,32 @@ fun PlayerSheets(
   if (fullyOwnedOptions?.any(configOwnedOptions::contains) == true) {
     MpvConfigOwnedSheet(onDismissRequest)
     return
+  }
+
+  val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+  val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+  val localView = androidx.compose.ui.platform.LocalView.current
+  var wasBookmarkEditor by remember { mutableStateOf(false) }
+  LaunchedEffect(sheetShown) {
+    if (sheetShown == Sheets.BookmarkEditor) {
+      wasBookmarkEditor = true
+    } else if (wasBookmarkEditor) {
+      wasBookmarkEditor = false
+      focusManager.clearFocus(force = true)
+      keyboardController?.hide()
+      val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+      imm?.hideSoftInputFromWindow(localView.windowToken, 0)
+      val hostActivity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()
+      hostActivity?.window?.let { win ->
+        androidx.core.view.WindowInsetsControllerCompat(win, win.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        imm?.hideSoftInputFromWindow(win.decorView.windowToken, 0)
+      }
+      kotlinx.coroutines.delay(150L)
+      hostActivity?.window?.let { win ->
+        androidx.core.view.WindowInsetsControllerCompat(win, win.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        imm?.hideSoftInputFromWindow(win.decorView.windowToken, 0)
+      }
+    }
   }
 
   when (sheetShown) {

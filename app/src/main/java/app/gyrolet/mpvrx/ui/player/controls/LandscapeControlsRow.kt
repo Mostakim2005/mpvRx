@@ -86,7 +86,7 @@ internal fun LandscapeControlsRow(
   renderButton: @Composable (PlayerButton) -> Unit,
   playbackControls: @Composable () -> Unit,
 ) {
-  if (playbackWidth > 0.dp) {
+  if (playbackWidth != Dp.Unspecified && playbackWidth > 0.dp) {
     Row(
       modifier = modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(LandscapeActionGap),
@@ -110,6 +110,7 @@ internal fun LandscapeControlsRow(
     return
   }
 
+  val hasDynamicCenterSlot = playbackWidth == Dp.Unspecified
   Layout(
     modifier = modifier.fillMaxWidth(),
     content = {
@@ -119,7 +120,10 @@ internal fun LandscapeControlsRow(
         fillWidth = false,
         renderButton = renderButton,
       )
-      Box(Modifier.width(playbackWidth), contentAlignment = Alignment.Center) { playbackControls() }
+      Box(
+        modifier = if (hasDynamicCenterSlot) Modifier else Modifier.width(playbackWidth),
+        contentAlignment = Alignment.Center,
+      ) { playbackControls() }
       LandscapeActionGroup(
         buttons = rightButtons,
         modifier = rightModifier,
@@ -131,15 +135,23 @@ internal fun LandscapeControlsRow(
   ) { measurables, constraints ->
     val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
     val left = measurables[0].measure(childConstraints)
-    val playback = measurables[1].measure(childConstraints)
     val right = measurables[2].measure(childConstraints)
     val gap = LandscapeActionGap.roundToPx()
+    val width = constraints.maxWidth
+    val dynamicCenterBudget = (width - left.width - right.width - gap * 2).coerceAtLeast(0)
+    val playback =
+      measurables[1].measure(
+        if (hasDynamicCenterSlot) {
+          childConstraints.copy(maxWidth = dynamicCenterBudget)
+        } else {
+          childConstraints
+        },
+      )
     val actionsWidth = left.width + right.width + if (left.width > 0 && right.width > 0) gap else 0
     val rowWidth = if (playback.width == 0) actionsWidth else {
       left.width + playback.width + right.width +
         (if (left.width > 0) gap else 0) + (if (right.width > 0) gap else 0)
     }
-    val width = constraints.maxWidth
     if (rowWidth <= width) {
       val height = maxOf(left.height, playback.height, right.height)
       layout(width, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {

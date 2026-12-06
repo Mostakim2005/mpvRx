@@ -102,6 +102,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import app.gyrolet.mpvrx.ui.icons.Icon as AppSymbolIcon
 
+internal val LocalPlayerDrawerToggle = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 internal fun playerTitleHeight(minHeight: Dp, lineHeight: TextUnit): Dp =
   with(LocalDensity.current) { maxOf(minHeight, lineHeight.toDp() + 8.dp) }
@@ -1832,6 +1834,21 @@ fun RenderPlayerButton(
             }
           }
         }
+      }
+    }
+
+    PlayerButton.EXTRA_CONTROLS -> {
+      val toggleDrawer = LocalPlayerDrawerToggle.current
+      if (toggleDrawer != null) {
+        ControlsButton(
+          icon = button.icon,
+          onClick = {
+            clickEvent()
+            toggleDrawer()
+          },
+          color = if (borderless) controlColor else buttonContentColor,
+          modifier = Modifier.size(buttonSize),
+        )
       }
     }
 

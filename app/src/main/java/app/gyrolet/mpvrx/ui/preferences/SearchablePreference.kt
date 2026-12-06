@@ -1621,6 +1621,10 @@ object SearchablePreferences {
         category = "Appearance",
         screen = AppearancePreferencesScreen,
         anchorItemIndex = 7,
+        SearchEntrySpec(
+          R.string.pref_show_music_features_title,
+          listOf("music", "audiobook", "audiobookshelf", "navidrome", "audio", "navigation", "hide"),
+        ),
         SearchEntrySpec(R.string.pref_nav_music_title, listOf("music", "audio", "tab", "navigation")),
         SearchEntrySpec(R.string.pref_nav_profile_title, listOf("profile", "you", "library", "tab", "navigation")),
         SearchEntrySpec(R.string.navbar_glow_title, listOf("glass", "glow", "navbar", "rim", "highlight", "liquid glass")),

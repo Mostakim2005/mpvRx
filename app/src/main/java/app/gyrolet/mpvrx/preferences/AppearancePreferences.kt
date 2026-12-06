@@ -190,7 +190,7 @@ class AppearancePreferences(
   val bottomLeftControls =
     preferenceStore.getString(
       "bottom_left_controls",
-      "LOCK_CONTROLS,PLAYBACK_SPEED",
+      "LOCK_CONTROLS,EXTRA_CONTROLS,PLAYBACK_SPEED",
     )
 
   val portraitBottomControls =
@@ -205,6 +205,8 @@ class AppearancePreferences(
     preferenceStore.getBoolean("clip_button_migration_complete", false)
   private val bookmarkButtonsMigrationComplete =
     preferenceStore.getBoolean("bookmark_buttons_migration_complete", false)
+  private val extraControlsButtonMigrationComplete =
+    preferenceStore.getBoolean("extra_controls_button_migration_complete", false)
 
   init {
     // The advanced Liquid Glass optics rely on modern Android rendering primitives. A restored
@@ -294,6 +296,34 @@ class AppearancePreferences(
         if (updated != portraitBottomControls.get()) portraitBottomControls.set(updated)
       }
       bookmarkButtonsMigrationComplete.set(true)
+    }
+
+    if (!extraControlsButtonMigrationComplete.get()) {
+      val landscapeButtons =
+        listOf(
+          topLeftControls.get(),
+          topRightControls.get(),
+          bottomRightControls.get(),
+          bottomLeftControls.get(),
+        ).flatMap { it.split(',') }
+          .map { it.trim().uppercase() }
+          .toSet()
+      if (landscapeLayoutStored && "EXTRA_CONTROLS" !in landscapeButtons) {
+        val tokens =
+          bottomLeftControls.get()
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toMutableList()
+        val lockIdx = tokens.indexOfFirst { it.equals("LOCK_CONTROLS", ignoreCase = true) }
+        if (lockIdx >= 0) {
+          tokens.add(lockIdx + 1, "EXTRA_CONTROLS")
+        } else {
+          tokens.add(0, "EXTRA_CONTROLS")
+        }
+        bottomLeftControls.set(tokens.joinToString(","))
+      }
+      extraControlsButtonMigrationComplete.set(true)
     }
   }
 
