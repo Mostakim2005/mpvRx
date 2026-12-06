@@ -336,15 +336,17 @@ class SecureBookmarkStore(
       }
 
       val jvidCode =
-        BookmarkMediaMatcher.extractJvidCode(sourceLabel)
-          ?: BookmarkMediaMatcher.extractJvidCode(rawMediaId)
+        JavidFilenameMatcher.extractBracketedOrCanonicalCode(sourceLabel)
+          ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(rawMediaId)
       if (!jvidCode.isNullOrBlank()) {
         groups
           .filter { g ->
             val gCode =
-              g.presetCode?.let { BookmarkMediaMatcher.extractJvidCode(it) ?: it.uppercase(java.util.Locale.ROOT) }
-                ?: BookmarkMediaMatcher.extractJvidCode(g.sourceLabel)
-                ?: BookmarkMediaMatcher.extractJvidCode(g.groupKey)
+              g.presetCode?.let {
+                JavidFilenameMatcher.extractBracketedOrCanonicalCode(it) ?: it.uppercase(java.util.Locale.ROOT)
+              }
+                ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(g.sourceLabel)
+                ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(g.groupKey)
             gCode != null && gCode.equals(jvidCode, ignoreCase = true)
           }.maxByOrNull { it.updatedAt }
           ?.let { matched ->
@@ -838,9 +840,11 @@ class SecureBookmarkStore(
       candidateGroupKeys.firstNotNullOfOrNull { publicBookmarkDao.getGroup(it) }
     val stem = BookmarkMediaMatcher.normalizedStem(displayTitle) ?: sourceGroup?.stemKey
     val jvidCode =
-      sourceGroup?.presetCode?.takeIf { it.isNotBlank() }
-        ?: BookmarkMediaMatcher.extractJvidCode(displayTitle)
-        ?: candidateGroupKeys.firstNotNullOfOrNull { BookmarkMediaMatcher.extractJvidCode(it) }
+      sourceGroup?.presetCode?.takeIf { it.isNotBlank() }?.let {
+        JavidFilenameMatcher.extractBracketedOrCanonicalCode(it) ?: it.trim().uppercase(java.util.Locale.ROOT)
+      }
+        ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(displayTitle)
+        ?: candidateGroupKeys.firstNotNullOfOrNull { JavidFilenameMatcher.extractBracketedOrCanonicalCode(it) }
 
     // Reuse an existing retained vault group if this video (by JAVID, oshash, fingerprint, or stem)
     // already has retained bookmarks in the active vault compartment.
@@ -945,6 +949,10 @@ class SecureBookmarkStore(
         publicTagDao.deleteMediaRef(gk)
       }
       expandedAliasIds.forEach { publicTagDao.deleteMediaRef(it) }
+      prunePublicTagMemoryForMovedTags(
+        publicTagDao = publicTagDao,
+        movedTags = movingBookmarks.flatMap { tagsFor(it.id) }.map { it.name },
+      )
 
       movingBookmarks.forEach { oldBm ->
         val oldThumb = oldBm.thumbnailPath
@@ -960,6 +968,86 @@ class SecureBookmarkStore(
       }
     }
   }
+
+  private suspend fun prunePublicTagMemoryForMovedTags(
+    publicTagDao: BookmarkTagDao,
+    movedTags: List<String>,
+  ) {
+    if (movedTags.isEmpty()) return
+    val publicLiveTags = publicTagDao.getAllTagsOnce().mapTo(HashSet()) { BookmarkTagRules.normalize(it.name) }
+    val movedNorms = movedTags.mapTo(HashSet()) { BookmarkTagRules.normalize(it) }
+    publicTagDao.getAllMemoryOnce().forEach { mem ->
+      val norm = BookmarkTagRules.normalize(mem.name)
+      if (norm in movedNorms && norm !in publicLiveTags) {
+        publicTagDao.forget(mem.name)
+      }
+    }
+  }
+
+  /**
+   * Startup and manual hygiene: removes any public `bookmark_tag_memory` entries matching vault-only
+   * tags (when no normal bookmark uses them) and prunes orphaned `bookmark_media_refs` / empty
+   * `bookmark_media_links` / `bookmark_groups` from `library.dat`.
+   */
+  suspend fun prunePublicMetadataLeaks(
+    publicBookmarkDao: PlaybackBookmarkDao,
+    publicTagDao: BookmarkTagDao,
+  ): Pair<Int, Int> =
+    withContext(Dispatchers.IO) {
+      VaultCrypto.ensureInitialized(context)
+      val publicLiveTags = publicTagDao.getAllTagsOnce().mapTo(HashSet()) { BookmarkTagRules.normalize(it.name) }
+      val vaultTagNames = HashSet<String>()
+      listOfNotNull(database, decoyDatabase).forEach { vDb ->
+        val tDao = vDb.secureBookmarkTagDao()
+        runCatching {
+          tDao.getAllTagsOnce().forEach { t ->
+            val norm = BookmarkTagRules.normalize(dec(t.name))
+            if (norm.isNotBlank()) vaultTagNames += norm
+          }
+          tDao.getAllMemoryOnce().forEach { mem ->
+            val norm = BookmarkTagRules.normalize(dec(mem.name))
+            if (norm.isNotBlank()) vaultTagNames += norm
+          }
+        }
+      }
+
+      var prunedTags = 0
+      publicTagDao.getAllMemoryOnce().forEach { mem ->
+        val norm = BookmarkTagRules.normalize(mem.name)
+        if (norm !in publicLiveTags && norm in vaultTagNames) {
+          publicTagDao.forget(mem.name)
+          prunedTags++
+        }
+      }
+
+      val publicBookmarks = publicBookmarkDao.getAllBookmarks()
+      val liveGroupKeys = publicBookmarks.mapTo(HashSet()) { it.mediaId }
+      val publicLinks = publicBookmarkDao.getAllLinks()
+      val liveLinkedIds = publicLinks.filter { it.groupKey in liveGroupKeys }.mapTo(HashSet()) { it.mediaId }
+
+      var prunedRefs = 0
+      publicTagDao.getAllMediaRefs().forEach { ref ->
+        val isVaultRef = DurableStorageManager.isVaultPath(ref.playableUri)
+        val hasLiveBookmarks = ref.mediaId in liveGroupKeys || ref.mediaId in liveLinkedIds
+        if (isVaultRef || !hasLiveBookmarks) {
+          publicTagDao.deleteMediaRef(ref.mediaId)
+          prunedRefs++
+        }
+      }
+
+      publicLinks.forEach { link ->
+        if (link.groupKey !in liveGroupKeys) {
+          publicBookmarkDao.deleteMediaLink(link.mediaId)
+        }
+      }
+      publicBookmarkDao.getAllGroups().forEach { group ->
+        if (group.groupKey !in liveGroupKeys && publicBookmarkDao.countLinksForGroup(group.groupKey) == 0) {
+          publicBookmarkDao.deleteGroup(group.groupKey)
+        }
+      }
+
+      prunedTags to prunedRefs
+    }
 
   /**
    * Moves bookmarks, tags, groups, links, refs, and thumbnails back out of [SecureVaultDatabase]
@@ -1313,5 +1401,64 @@ class SecureBookmarkStore(
   suspend fun clearPrimaryTombstones() =
     withContext(Dispatchers.IO) {
       database.secureBookmarkSyncTombstoneDao().clearAll()
+    }
+
+  /**
+   * Primary-Vault-only: when a newly vaulted file carries `[VIDEO_ID]` (or a canonical JAVID) in
+   * its filename/title, automatically attach its [vaultMediaId] to an existing synced/saved
+   * Primary Vault bookmark group matching that code, without ever leaking into Decoy Vault.
+   */
+  suspend fun autoLinkVaultMediaToExistingGroup(
+    vaultMediaId: String,
+    vaultPath: String,
+    displayTitle: String,
+    fileSizeBytes: Long,
+  ): String? =
+    withContext(Dispatchers.IO) {
+      if (!SecureFolderSession.isPrimaryUnlocked || SecureFolderSession.isDecoyUnlocked) {
+        return@withContext null
+      }
+      val code =
+        JavidFilenameMatcher.extractBracketedOrCanonicalCode(displayTitle)
+          ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(File(vaultPath).name)
+          ?: return@withContext null
+      val dao = activeDb(forceDecoy = false).secureBookmarkDao()
+      val groups = dao.getAllGroups().map { it.toDomain() }
+      val matched =
+        groups
+          .filter { g ->
+            val gCode =
+              g.presetCode?.takeIf { it.isNotBlank() }?.let {
+                JavidFilenameMatcher.extractBracketedOrCanonicalCode(it)
+                  ?: it.trim().uppercase(java.util.Locale.ROOT)
+              }
+                ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(g.sourceLabel)
+                ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(g.groupKey)
+            gCode != null && gCode.equals(code, ignoreCase = true)
+          }.maxByOrNull { it.updatedAt }
+          ?: return@withContext null
+
+      val existingLink = dao.findLinkedGroupKey(vaultMediaId)?.let(::dec)
+      if (existingLink == matched.groupKey) return@withContext matched.groupKey
+
+      val now = System.currentTimeMillis()
+      dao.upsertMediaRef(
+        BookmarkMediaRefEntity(
+          mediaId = vaultMediaId,
+          playableUri = vaultPath,
+          displayTitle = displayTitle,
+          fileSizeBytes = fileSizeBytes,
+          durationMs = null,
+          updatedAt = now,
+        ).toSecure(),
+      )
+      dao.upsertMediaLink(
+        BookmarkMediaLinkEntity(
+          mediaId = vaultMediaId,
+          groupKey = matched.groupKey,
+          updatedAt = now,
+        ).toSecure(),
+      )
+      matched.groupKey
     }
 }

@@ -59,6 +59,9 @@ interface BookmarkTagDao {
   @Query("SELECT * FROM bookmark_tag_memory ORDER BY useCount DESC, lastUsedAt DESC, name")
   fun observeMemory(): Flow<List<BookmarkTagMemoryEntity>>
 
+  @Query("SELECT * FROM bookmark_tag_memory")
+  suspend fun getAllMemoryOnce(): List<BookmarkTagMemoryEntity>
+
   @Insert(onConflict = OnConflictStrategy.IGNORE)
   suspend fun insertMemory(entry: BookmarkTagMemoryEntity)
 

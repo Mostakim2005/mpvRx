@@ -2663,9 +2663,12 @@ fun restartFromBeginning() {
     }
   }
 
+  private fun isCurrentlySecure(): Boolean =
+    isItemSecure(PlaybackSession.state.value.currentItem) || isCurrentMediaSecure.value
+
   suspend fun replaceBookmarkThumbnailNow(
     bookmark: app.gyrolet.mpvrx.database.entities.PlaybackBookmarkEntity,
-    isSecure: Boolean = isCurrentMediaSecure.value,
+    isSecure: Boolean = isCurrentlySecure(),
   ): Boolean =
     kotlinx.coroutines.withContext(Dispatchers.IO) {
       if (isAudioOnly.value) return@withContext false
@@ -2680,7 +2683,7 @@ fun restartFromBeginning() {
   suspend fun replaceBookmarkThumbnailFromUri(
     bookmark: app.gyrolet.mpvrx.database.entities.PlaybackBookmarkEntity,
     uri: android.net.Uri,
-    isSecure: Boolean = isCurrentMediaSecure.value,
+    isSecure: Boolean = isCurrentlySecure(),
   ): Boolean =
     kotlinx.coroutines.withContext(Dispatchers.IO) {
       val newPath =
@@ -2927,10 +2930,10 @@ fun restartFromBeginning() {
   private suspend fun replaceBookmarkTags(
     bookmarkId: Long,
     normalizedTags: List<String>,
-    isSecure: Boolean = isCurrentMediaSecure.value,
+    isSecure: Boolean = isCurrentlySecure(),
   ) {
     kotlinx.coroutines.withContext(Dispatchers.IO) {
-      if (isSecure) {
+      if (isSecure || isCurrentlySecure()) {
         secureBookmarkStore.replaceTags(bookmarkId, normalizedTags)
         return@withContext
       }
@@ -2968,7 +2971,7 @@ fun restartFromBeginning() {
   suspend fun tagsForBookmark(bookmarkId: Long): List<String> =
     kotlinx.coroutines.withContext(Dispatchers.IO) {
       val list =
-        if (isCurrentMediaSecure.value) {
+        if (isCurrentlySecure()) {
           if (!app.gyrolet.mpvrx.domain.secure.SecureFolderSession.isUnlocked) emptyList()
           else secureBookmarkStore.tagsFor(bookmarkId)
         } else {
@@ -3012,7 +3015,7 @@ fun restartFromBeginning() {
       .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
   suspend fun deletePlaybackBookmark(bookmark: app.gyrolet.mpvrx.database.entities.PlaybackBookmarkEntity) {
-    if (isCurrentMediaSecure.value) {
+    if (isCurrentlySecure()) {
       secureBookmarkStore.deleteBookmarkSafely(bookmark)
     } else {
       app.gyrolet.mpvrx.domain.bookmark.PlaybackBookmarkOps.deleteBookmarkSafely(
@@ -3028,7 +3031,7 @@ fun restartFromBeginning() {
   suspend fun findExistingBookmarkGroupByCode(rawCode: String): app.gyrolet.mpvrx.database.dao.BookmarkGroupSummary? =
     kotlinx.coroutines.withContext(Dispatchers.IO) {
       val currentGroupKey = bookmarkMediaId.value ?: rawBookmarkMediaId(PlaybackSession.state.value.currentItem)
-      if (isCurrentMediaSecure.value) {
+      if (isCurrentlySecure()) {
         return@withContext secureBookmarkStore.findGroupSummaryByPresetCode(
           rawCode = rawCode,
           excludeGroupKey = currentGroupKey,
@@ -3060,7 +3063,7 @@ fun restartFromBeginning() {
       val rawId = rawBookmarkMediaId(PlaybackSession.state.value.currentItem) ?: return@withContext null
       val groupKey = bookmarkMediaId.value ?: rawId
       val meta = snapshotBookmarkMediaMetadata()
-      if (isCurrentMediaSecure.value) {
+      if (isCurrentlySecure()) {
         secureBookmarkStore.assignPresetCode(groupKey = groupKey, rawCode = rawCode, metadata = meta)
       } else {
         app.gyrolet.mpvrx.domain.bookmark.PlaybackBookmarkOps.assignPresetCode(
@@ -3077,7 +3080,7 @@ fun restartFromBeginning() {
       ?: return app.gyrolet.mpvrx.domain.bookmark.BookmarkGroupLoadResult.AlreadyActive
     val currentGroupKey = bookmarkMediaId.value ?: rawId
     val meta = kotlinx.coroutines.withContext(Dispatchers.IO) { snapshotBookmarkMediaMetadata() }
-    return if (isCurrentMediaSecure.value) {
+    return if (isCurrentlySecure()) {
       secureBookmarkStore.loadGroupIntoCurrent(
         rawMediaId = rawId,
         currentGroupKey = currentGroupKey,
@@ -3099,7 +3102,7 @@ fun restartFromBeginning() {
     kotlinx.coroutines.withContext(Dispatchers.IO) {
       val group = activeBookmarkGroup.value
       val bookmarks = playbackBookmarks.value
-      val isSecure = isCurrentMediaSecure.value
+      val isSecure = isCurrentlySecure()
       val tagsByBookmarkId =
         bookmarks.associate { bm ->
           val tags =
@@ -3124,7 +3127,7 @@ fun restartFromBeginning() {
       ?: return Result.failure(IllegalStateException("No active media"))
     val groupKey = bookmarkMediaId.value ?: rawId
     val meta = kotlinx.coroutines.withContext(Dispatchers.IO) { snapshotBookmarkMediaMetadata() }
-    return if (isCurrentMediaSecure.value) {
+    return if (isCurrentlySecure()) {
       secureBookmarkStore.importArchiveIntoCurrent(
         uri = uri,
         groupKey = groupKey,
@@ -3173,7 +3176,7 @@ fun restartFromBeginning() {
     val currentMediaId =
       bookmarkMediaId.value ?: rawBookmarkMediaId(PlaybackSession.state.value.currentItem)
     if (bookmark.mediaId == currentMediaId) return seekToBookmark(bookmark)
-    val isSecure = isCurrentMediaSecure.value
+    val isSecure = isCurrentlySecure()
     if (isSecure && !app.gyrolet.mpvrx.domain.secure.SecureFolderSession.isUnlocked) return false
     val ref =
       kotlinx.coroutines.withContext(Dispatchers.IO) {

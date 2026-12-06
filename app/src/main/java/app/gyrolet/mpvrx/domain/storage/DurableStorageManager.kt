@@ -296,6 +296,23 @@ object DurableStorageManager {
       norm.contains("/files/secure_media/")
   }
 
+  /**
+   * True when [rawPath] points inside any app-private directory, durable store, or vault
+   * compartment (`.vault`, `.vault_d`, `files/secure_vault`, `files/secure_media`,
+   * `Documents/mpvRx/vault`, `.store`). Restoring media must never target these paths.
+   */
+  fun isInternalOrAppStorePath(rawPath: String?): Boolean {
+    val norm = normalizeForMatching(rawPath) ?: return false
+    if (isAppDurablePath(norm) || isVaultPath(norm)) return true
+    return norm.endsWith("/files/secure_vault") ||
+      norm.contains("/files/secure_vault/") ||
+      norm.endsWith("/files/bookmark-thumbnails") ||
+      norm.contains("/files/bookmark-thumbnails/") ||
+      norm.endsWith("/files/thumbnails") ||
+      norm.contains("/files/thumbnails/") ||
+      norm.contains("/databases/")
+  }
+
   private fun normalizeForMatching(raw: String?): String? {
     val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val withoutScheme = when {

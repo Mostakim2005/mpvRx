@@ -157,6 +157,8 @@ object DurableVaultMigration {
         val currentFile = File(secRow.secureFilePath)
         var finalPath = secRow.secureFilePath
         var finalSize = secRow.fileSize
+        val hasBadOriginalPath =
+          decryptedOrig.isNotBlank() && DurableStorageManager.isInternalOrAppStorePath(decryptedOrig)
 
         if (currentFile.isFile && (!isInsideDir(currentFile, vaultMediaDir) || !VaultCrypto.isEncryptedFile(currentFile))) {
           val plainSize =
@@ -178,7 +180,7 @@ object DurableVaultMigration {
           if (copiedOk && destFile.isFile && VaultCrypto.plaintextLength(destFile) == plainSize) {
             secureMediaDao.insert(
               secRow.copy(
-                originalPath = encryptIfPlain(decryptedOrig),
+                originalPath = if (hasBadOriginalPath) "" else encryptIfPlain(decryptedOrig),
                 secureFilePath = destFile.absolutePath,
                 fileName = encryptIfPlain(decryptedName),
                 fileSize = plainSize,
@@ -192,6 +194,8 @@ object DurableVaultMigration {
           } else {
             runCatching { destFile.delete() }
           }
+        } else if (hasBadOriginalPath) {
+          secureMediaDao.insert(secRow.copy(originalPath = ""))
         }
 
         migratedRecords +=
@@ -228,7 +232,7 @@ object DurableVaultMigration {
             val mime = FileTypeUtils.getMimeTypeFromExtension(file.extension)
             secureMediaDao.insert(
               SecureVaultMediaEntity(
-                originalPath = encryptIfPlain(file.absolutePath),
+                originalPath = encryptIfPlain(""),
                 secureFilePath = destFile.absolutePath,
                 fileName = encryptIfPlain(origName),
                 fileSize = plainSize,
@@ -307,6 +311,14 @@ object DurableVaultMigration {
       if (vaultMetaPaths.isNotEmpty()) {
         vaultMetaPaths.chunked(900).forEach { chunk -> publicMetaDao.deleteByPaths(chunk) }
       }
+
+      // Prune leaked vault-only tags and orphaned media refs from public library.dat
+      secureBookmarkStore.prunePublicMetadataLeaks(
+        publicBookmarkDao = publicBookmarkDao,
+        publicTagDao = publicTagDao,
+      )
+      // Reclaim orphaned .dat.tmp files left by interrupted encryptions when no transfer job is active
+      secureFolderRepository.cleanupStaleTempFiles(appContext)
 
       // 5. Encrypt and relocate remaining normal bookmark thumbnails into .store/thumbs/
       publicBookmarkDao.getAllBookmarks().forEach { bm ->

@@ -61,6 +61,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Manages encrypted vault media in `Documents/mpvRx/.vault/media/` and its isolated metadata index
@@ -86,6 +87,58 @@ class SecureFolderRepository(
     private const val PROGRESS_PUBLISH_INTERVAL_NANOS = 50_000_000L
     private const val SECURE_DIR_NAME = "secure_media"
     private const val MAX_FILENAME_ATTEMPTS = 1000
+
+    /**
+     * Pure JVM-testable target resolver for non-scoped restores. Rejects any [originalLocalPath]
+     * whose parent resides inside an internal/app-store/vault path (such as `files/secure_vault` or
+     * `Documents/mpvRx/vault`) so restored files never land back inside a scanned vault folder.
+     */
+    internal fun resolveRestoreTargetWithFallback(
+      originalLocalPath: String?,
+      fileName: String,
+      fallbackDir: File,
+      isDirWritable: (File) -> Boolean = { (it.isDirectory || it.mkdirs()) && it.canWrite() },
+    ): File {
+      val originalParent =
+        originalLocalPath
+          ?.let { File(it) }
+          ?.takeIf { it.isAbsolute }
+          ?.parentFile
+      if (originalParent != null &&
+        !DurableStorageManager.isInternalOrAppStorePath(originalParent.absolutePath) &&
+        isDirWritable(originalParent)
+      ) {
+        return uniqueFileIn(originalParent, fileName)
+      }
+      return uniqueFileIn(fallbackDir, fileName)
+    }
+
+    private fun uniqueFileIn(
+      dir: File,
+      fileName: String,
+    ): File {
+      require(
+        fileName.isNotBlank() &&
+          File(fileName).name == fileName &&
+          fileName != "." &&
+          fileName != ".." &&
+          '\u0000' !in fileName,
+      ) {
+        "Invalid filename: $fileName"
+      }
+      dir.mkdirs()
+      var candidate = File(dir, fileName)
+      if (!candidate.exists()) return candidate
+
+      val nameWithoutExt = candidate.nameWithoutExtension
+      val ext = candidate.extension
+      for (counter in 1..MAX_FILENAME_ATTEMPTS) {
+        val newName = if (ext.isNotEmpty()) "${nameWithoutExt}_$counter.$ext" else "${nameWithoutExt}_$counter"
+        candidate = File(dir, newName)
+        if (!candidate.exists()) return candidate
+      }
+      throw IOException("Could not generate unique filename for $fileName")
+    }
   }
 
   data class SecureOperationProgress(
@@ -104,6 +157,13 @@ class SecureFolderRepository(
     val failedIds: List<Long>,
   )
 
+  data class VaultHygieneResult(
+    val deletedTempFiles: Int,
+    val freedTempBytes: Long,
+    val prunedPublicTagMemory: Int,
+    val prunedPublicMediaRefs: Int,
+  )
+
   private data class PendingSecureMove(
     val video: Video,
     val entityId: Long,
@@ -117,6 +177,59 @@ class SecureFolderRepository(
   @Volatile private var lastProgressPublishNanos = 0L
 
   private val isCancelled = AtomicBoolean(false)
+  private val activeTransferCount = AtomicInteger(0)
+
+  fun hasActiveTransfer(): Boolean = activeTransferCount.get() > 0
+
+  /**
+   * Deletes stale `*.dat.tmp` files left in vault media folders after interrupted encryptions.
+   * No-ops while a move-in or restore transfer is active. Returns `(deletedCount, freedBytes)`.
+   */
+  fun cleanupStaleTempFiles(context: Context): Pair<Int, Long> {
+    if (hasActiveTransfer()) return 0 to 0L
+    val dirs =
+      listOfNotNull(
+        DurableStorageManager.vaultMediaDir(context),
+        DurableStorageManager.decoyMediaDir(context),
+        DurableStorageManager.legacyVaultDirectory(context),
+        DurableStorageManager.legacyV322VaultDirectory(context),
+      ).distinctBy { it.absolutePath }
+    var deletedCount = 0
+    var freedBytes = 0L
+    dirs.forEach { dir ->
+      if (!dir.isDirectory) return@forEach
+      dir.listFiles()?.forEach { file ->
+        if (file.isFile && file.name.endsWith(".dat.tmp", ignoreCase = true)) {
+          val size = file.length().coerceAtLeast(0L)
+          if (runCatching { file.delete() }.getOrDefault(false)) {
+            deletedCount++
+            freedBytes += size
+          }
+        }
+      }
+    }
+    return deletedCount to freedBytes
+  }
+
+  /**
+   * Runs idle `.dat.tmp` reclamation plus public-DB metadata leak pruning (`bookmark_tag_memory`
+   * vault-only tags and orphaned `bookmark_media_refs`). Safe to invoke from startup or UI.
+   */
+  suspend fun runVaultAndLeakHygiene(context: Context): VaultHygieneResult =
+    withContext(Dispatchers.IO) {
+      val (tempCount, freedBytes) = cleanupStaleTempFiles(context)
+      val (prunedTags, prunedRefs) =
+        secureBookmarkStore.prunePublicMetadataLeaks(
+          publicBookmarkDao = publicBookmarkDao,
+          publicTagDao = publicTagDao,
+        )
+      VaultHygieneResult(
+        deletedTempFiles = tempCount,
+        freedTempBytes = freedBytes,
+        prunedPublicTagMemory = prunedTags,
+        prunedPublicMediaRefs = prunedRefs,
+      )
+    }
 
   private fun activeDao(): SecureVaultMediaDao =
     if (SecureFolderSession.isDecoyUnlocked && decoyDao != null) decoyDao else dao
@@ -208,120 +321,166 @@ class SecureFolderRepository(
       }
 
       resetOperation()
-      val destDir = secureDir(context)
-      val succeeded = mutableListOf<Long>()
-      val failed = mutableListOf<Long>()
-      var firstError: Exception? = null
-      val totalBytes = videos.sumOf { it.size }.coerceAtLeast(1)
-      var bytesDone = 0L
+      activeTransferCount.incrementAndGet()
+      try {
+        val destDir = secureDir(context)
+        val succeeded = mutableListOf<Long>()
+        val failed = mutableListOf<Long>()
+        var firstError: Exception? = null
+        val totalBytes = videos.sumOf { it.size }.coerceAtLeast(1)
+        var bytesDone = 0L
 
-      videos.forEachIndexed { index, video ->
-        try {
-          checkCancellation()
-          val sourceFile = File(video.path)
-          if (!sourceFile.exists() || !sourceFile.canRead()) {
-            throw IOException(context.getString(R.string.secure_folder_source_unreadable, video.displayName))
-          }
+        videos.forEachIndexed { index, video ->
+          try {
+            checkCancellation()
+            val sourceFile = File(video.path)
+            if (!sourceFile.exists() || !sourceFile.canRead()) {
+              throw IOException(context.getString(R.string.secure_folder_source_unreadable, video.displayName))
+            }
 
-          val expectedPlainSize = sourceFile.length()
-          val destFile = File(destDir, "${UUID.randomUUID()}.dat")
-          val writtenPlain =
-            VaultCrypto.encryptFile(
-              source = sourceFile,
-              target = destFile,
-              onProgress = { fileProgress ->
-                checkCancellation()
-                updateProgress(
-                  currentFile = sourceFile.name,
-                  currentFileIndex = index + 1,
-                  totalFiles = videos.size,
-                  currentFileProgress = fileProgress,
-                  bytesProcessed = bytesDone + (expectedPlainSize * fileProgress).toLong(),
-                  totalBytes = totalBytes,
-                )
-              },
+            val expectedPlainSize = sourceFile.length()
+            val destFile = File(destDir, "${UUID.randomUUID()}.dat")
+            val writtenPlain =
+              VaultCrypto.encryptFile(
+                source = sourceFile,
+                target = destFile,
+                onProgress = { fileProgress ->
+                  checkCancellation()
+                  updateProgress(
+                    currentFile = sourceFile.name,
+                    currentFileIndex = index + 1,
+                    totalFiles = videos.size,
+                    currentFileProgress = fileProgress,
+                    bytesProcessed = bytesDone + (expectedPlainSize * fileProgress).toLong(),
+                    totalBytes = totalBytes,
+                  )
+                },
+              )
+
+            if (!destFile.isFile ||
+              writtenPlain != expectedPlainSize ||
+              VaultCrypto.plaintextLength(destFile) != expectedPlainSize
+            ) {
+              destFile.delete()
+              throw IOException("Copy verification failed for ${sourceFile.name}")
+            }
+
+            val mime = resolveMimeType(video.mimeType, sourceFile.name)
+            val vaultEntity =
+              SecureVaultMediaEntity(
+                originalPath = enc(sourceFile.absolutePath),
+                secureFilePath = destFile.absolutePath,
+                fileName = enc(sourceFile.name),
+                fileSize = expectedPlainSize,
+                mimeType = enc(mime),
+                dateHidden = System.currentTimeMillis(),
+              )
+            val entityId = activeDao().insert(vaultEntity)
+
+            val sourceDeleted = sourceFile.delete()
+            if (!sourceDeleted) {
+              Log.w(TAG, "Failed to delete original after encrypt, rolling back: ${video.path}")
+              activeDao().deleteById(entityId)
+              destFile.delete()
+              throw IOException(context.getString(R.string.storage_source_delete_failed))
+            }
+
+            removeFromMediaStore(context, video)
+            finalizeMovedInPublicCleanup(
+              video = video,
+              sourcePath = sourceFile.absolutePath,
+              targetVaultFile = destFile,
+              displayTitle = sourceFile.name,
+              fileSizeBytes = expectedPlainSize,
             )
+            syncRegistry()
 
-          if (!destFile.isFile ||
-            writtenPlain != expectedPlainSize ||
-            VaultCrypto.plaintextLength(destFile) != expectedPlainSize
-          ) {
-            destFile.delete()
-            throw IOException("Copy verification failed for ${sourceFile.name}")
+            succeeded += video.id
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Log.e(TAG, "Failed to hide ${video.path}: ${e.message}", e)
+            if (firstError == null) firstError = e
+            _progress.value = _progress.value.copy(error = e.localizedMessage)
+            failed += video.id
+          } finally {
+            bytesDone += video.size
           }
-
-          val mime = resolveMimeType(video.mimeType, sourceFile.name)
-          val vaultEntity =
-            SecureVaultMediaEntity(
-              originalPath = enc(sourceFile.absolutePath),
-              secureFilePath = destFile.absolutePath,
-              fileName = enc(sourceFile.name),
-              fileSize = expectedPlainSize,
-              mimeType = enc(mime),
-              dateHidden = System.currentTimeMillis(),
-            )
-          val entityId = activeDao().insert(vaultEntity)
-
-          val sourceDeleted = sourceFile.delete()
-          if (!sourceDeleted) {
-            Log.w(TAG, "Failed to delete original after encrypt, rolling back: ${video.path}")
-            activeDao().deleteById(entityId)
-            destFile.delete()
-            throw IOException(context.getString(R.string.storage_source_delete_failed))
-          }
-
-          removeFromMediaStore(context, video)
-          RecentlyPlayedOps.onVideoDeleted(video.path)
-
-          val oldStateKeys =
-            listOf(video.path, sourceFile.absolutePath, video.uri.toString(), sourceFile.name)
-              .filter { it.isNotBlank() }
-              .distinct()
-          playbackStateRepository.migrateState(
-            oldMediaTitles = oldStateKeys,
-            newMediaTitle = destFile.absolutePath,
-            toSecure = true,
-            displayLabel = sourceFile.name,
-          )
-          secureBookmarkStore.migrateMediaToVault(
-            publicBookmarkDao = publicBookmarkDao,
-            publicTagDao = publicTagDao,
-            oldMediaIds = playbackIds(video.path, sourceFile.absolutePath, video.uri.toString()),
-            targetVaultMediaId = PlaybackIdentity.forLocalPath(destFile.absolutePath),
-            targetVaultPath = destFile.absolutePath,
-            displayTitle = sourceFile.name,
-            fileSizeBytes = expectedPlainSize,
-          )
-          syncRegistry()
-
-          succeeded += video.id
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          Log.e(TAG, "Failed to hide ${video.path}: ${e.message}", e)
-          if (firstError == null) firstError = e
-          _progress.value = _progress.value.copy(error = e.localizedMessage)
-          failed += video.id
-        } finally {
-          bytesDone += video.size
         }
-      }
 
-      MediaLibraryEvents.notifyChanged()
-      _progress.value = _progress.value.copy(isComplete = true, overallProgress = 1f)
+        MediaLibraryEvents.notifyChanged()
+        _progress.value = _progress.value.copy(isComplete = true, overallProgress = 1f)
 
-      if (succeeded.isEmpty() && failed.isNotEmpty()) {
-        Result.failure(firstError ?: IOException("Failed to hide ${failed.size} file(s)"))
-      } else {
-        Result.success(BatchResult(succeeded, failed))
+        if (succeeded.isEmpty() && failed.isNotEmpty()) {
+          Result.failure(firstError ?: IOException("Failed to hide ${failed.size} file(s)"))
+        } else {
+          Result.success(BatchResult(succeeded, failed))
+        }
+      } finally {
+        activeTransferCount.decrementAndGet()
       }
     }
+
+  private suspend fun finalizeMovedInPublicCleanup(
+    video: Video,
+    sourcePath: String,
+    targetVaultFile: File,
+    displayTitle: String,
+    fileSizeBytes: Long,
+  ) {
+    val rawKeys =
+      listOf(video.path, sourcePath, video.uri.toString())
+        .filter { it.isNotBlank() }
+        .distinct()
+    rawKeys.forEach { RecentlyPlayedOps.onVideoDeleted(it) }
+
+    val oldStateKeys =
+      (rawKeys + displayTitle + PlaybackIdentity.forLocalPath(sourcePath))
+        .filter { it.isNotBlank() }
+        .distinct()
+    playbackStateRepository.migrateState(
+      oldMediaTitles = oldStateKeys,
+      newMediaTitle = targetVaultFile.absolutePath,
+      toSecure = true,
+      displayLabel = displayTitle,
+    )
+    val oldIds = playbackIds(video.path, sourcePath, video.uri.toString())
+    val targetVaultMediaId = PlaybackIdentity.forLocalPath(targetVaultFile.absolutePath)
+    secureBookmarkStore.migrateMediaToVault(
+      publicBookmarkDao = publicBookmarkDao,
+      publicTagDao = publicTagDao,
+      oldMediaIds = oldIds,
+      targetVaultMediaId = targetVaultMediaId,
+      targetVaultPath = targetVaultFile.absolutePath,
+      displayTitle = displayTitle,
+      fileSizeBytes = fileSizeBytes,
+    )
+    if (!SecureFolderSession.isDecoyUnlocked && SecureFolderSession.isPrimaryUnlocked) {
+      secureBookmarkStore.autoLinkVaultMediaToExistingGroup(
+        vaultMediaId = targetVaultMediaId,
+        vaultPath = targetVaultFile.absolutePath,
+        displayTitle = displayTitle,
+        fileSizeBytes = fileSizeBytes,
+      )
+    }
+    val normSources = rawKeys.mapTo(HashSet()) { PlaybackIdentity.normalizeLocalPath(it) }
+    publicTagDao.getAllMediaRefs().forEach { ref ->
+      val normUri = PlaybackIdentity.normalizeLocalPath(ref.playableUri)
+      if (ref.mediaId in oldIds || ref.playableUri in rawKeys || normUri in normSources) {
+        if (publicBookmarkDao.countInGroup(ref.mediaId) == 0) {
+          publicTagDao.deleteMediaRef(ref.mediaId)
+          publicBookmarkDao.deleteMediaLink(ref.mediaId)
+        }
+      }
+    }
+  }
 
   private suspend fun moveInScoped(
     context: Context,
     videos: List<Video>,
   ): Result<BatchResult> {
     resetOperation()
+    activeTransferCount.incrementAndGet()
     val pending = mutableListOf<PendingSecureMove>()
     val deletedUris = mutableSetOf<Uri>()
     val totalBytes = videos.sumOf { it.size.coerceAtLeast(0L) }.coerceAtLeast(1L)
@@ -369,7 +528,7 @@ class SecureFolderRepository(
               dateHidden = System.currentTimeMillis(),
             )
           withContext(NonCancellable) {
-            val entityId = dao.insert(entity)
+            val entityId = activeDao().insert(entity)
             pending +=
               PendingSecureMove(
                 video = video,
@@ -425,22 +584,10 @@ class SecureFolderRepository(
         pending.forEach { move ->
           try {
             if (move.video.uri in deletedUris) {
-              RecentlyPlayedOps.onVideoDeleted(move.video.path)
-              playbackStateRepository.migrateState(
-                oldMediaTitles =
-                  listOf(move.video.path, move.entity.originalPath, move.video.uri.toString(), move.entity.fileName)
-                    .filter { it.isNotBlank() }
-                    .distinct(),
-                newMediaTitle = move.file.absolutePath,
-                toSecure = true,
-                displayLabel = move.entity.fileName,
-              )
-              secureBookmarkStore.migrateMediaToVault(
-                publicBookmarkDao = publicBookmarkDao,
-                publicTagDao = publicTagDao,
-                oldMediaIds = playbackIds(move.video.path, move.entity.originalPath, move.video.uri.toString()),
-                targetVaultMediaId = PlaybackIdentity.forLocalPath(move.file.absolutePath),
-                targetVaultPath = move.file.absolutePath,
+              finalizeMovedInPublicCleanup(
+                video = move.video,
+                sourcePath = move.entity.originalPath,
+                targetVaultFile = move.file,
                 displayTitle = move.entity.fileName,
                 fileSizeBytes = move.entity.fileSize,
               )
@@ -455,6 +602,7 @@ class SecureFolderRepository(
         }
         syncRegistry()
       }
+      activeTransferCount.decrementAndGet()
       MediaLibraryEvents.notifyChanged()
       _progress.value =
         _progress.value.copy(
@@ -515,86 +663,91 @@ class SecureFolderRepository(
       VaultCrypto.ensureInitialized(context)
 
       resetOperation()
-      val succeeded = mutableListOf<Long>()
-      val failed = mutableListOf<Long>()
-      var firstRestoreError: Exception? = null
-      val totalBytes = entities.sumOf { it.fileSize }.coerceAtLeast(1)
-      var bytesDone = 0L
+      activeTransferCount.incrementAndGet()
+      try {
+        val succeeded = mutableListOf<Long>()
+        val failed = mutableListOf<Long>()
+        var firstRestoreError: Exception? = null
+        val totalBytes = entities.sumOf { it.fileSize }.coerceAtLeast(1)
+        var bytesDone = 0L
 
-      entities.forEachIndexed { index, entity ->
-        try {
-          checkCancellation()
-          val secureFile = File(entity.secureFilePath)
-          if (!secureFile.exists()) {
-            Log.w(TAG, "Secure file missing, dropping DB row: ${entity.secureFilePath}")
-            dao.deleteById(entity.id)
-            failed += entity.id
-            return@forEachIndexed
-          }
-
-          val expectedPlainSize = VaultCrypto.plaintextLength(secureFile)
-          val onProgress: (Float) -> Unit = { fileProgress ->
+        entities.forEachIndexed { index, entity ->
+          try {
             checkCancellation()
-            updateProgress(
-              currentFile = entity.fileName,
-              currentFileIndex = index + 1,
-              totalFiles = entities.size,
-              currentFileProgress = fileProgress,
-              bytesProcessed = bytesDone + (expectedPlainSize * fileProgress).toLong(),
-              totalBytes = totalBytes,
-            )
-          }
+            val secureFile = File(entity.secureFilePath)
+            if (!secureFile.exists()) {
+              Log.w(TAG, "Secure file missing, dropping DB row: ${entity.secureFilePath}")
+              activeDao().deleteById(entity.id)
+              failed += entity.id
+              return@forEachIndexed
+            }
 
-          if (BuildConfig.SCOPED_STORAGE_ONLY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            restoreScopedFile(context, entity, secureFile, onProgress)
+            val expectedPlainSize = VaultCrypto.plaintextLength(secureFile)
+            val onProgress: (Float) -> Unit = { fileProgress ->
+              checkCancellation()
+              updateProgress(
+                currentFile = entity.fileName,
+                currentFileIndex = index + 1,
+                totalFiles = entities.size,
+                currentFileProgress = fileProgress,
+                bytesProcessed = bytesDone + (expectedPlainSize * fileProgress).toLong(),
+                totalBytes = totalBytes,
+              )
+            }
+
+            if (BuildConfig.SCOPED_STORAGE_ONLY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              restoreScopedFile(context, entity, secureFile, onProgress)
+              succeeded += entity.id
+              return@forEachIndexed
+            }
+
+            val restoreTarget = resolveRestoreTarget(entity)
+            restoreTarget.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            val writtenPlain = VaultCrypto.decryptFile(secureFile, restoreTarget, onProgress = onProgress)
+
+            if (!restoreTarget.exists() ||
+              writtenPlain != expectedPlainSize ||
+              restoreTarget.length() != expectedPlainSize
+            ) {
+              restoreTarget.delete()
+              throw IOException("Restore verification failed for ${entity.fileName}")
+            }
+
+            // Vault Retention Policy (Echo): restoring a file from Secret Folder ONLY restores/unlocks the
+            // video file itself. Bookmarks, JAVID groups, thumbnails, tags, and resume timestamps stay
+            // safely inside SecureVaultDatabase so they never leak to public storage and remain reusable.
+            thumbnailRepository.evictSecureMemoryCache()
+
+            if (!secureFile.delete()) {
+              Log.w(TAG, "Restored but couldn't clean up secure copy: ${entity.secureFilePath}")
+            }
+            activeDao().deleteById(entity.id)
+            syncRegistry()
+
+            triggerMediaScan(context, restoreTarget.absolutePath)
             succeeded += entity.id
-            return@forEachIndexed
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Log.e(TAG, "Failed to restore ${entity.fileName}: ${e.message}", e)
+            if (firstRestoreError == null) firstRestoreError = e
+            _progress.value = _progress.value.copy(error = e.localizedMessage)
+            failed += entity.id
+          } finally {
+            bytesDone += entity.fileSize
           }
-
-          val restoreTarget = resolveRestoreTarget(entity)
-          restoreTarget.parentFile?.let { if (!it.exists()) it.mkdirs() }
-          val writtenPlain = VaultCrypto.decryptFile(secureFile, restoreTarget, onProgress = onProgress)
-
-          if (!restoreTarget.exists() ||
-            writtenPlain != expectedPlainSize ||
-            restoreTarget.length() != expectedPlainSize
-          ) {
-            restoreTarget.delete()
-            throw IOException("Restore verification failed for ${entity.fileName}")
-          }
-
-          // Vault Retention Policy (Echo): restoring a file from Secret Folder ONLY restores/unlocks the
-          // video file itself. Bookmarks, JAVID groups, thumbnails, tags, and resume timestamps stay
-          // safely inside SecureVaultDatabase so they never leak to public storage and remain reusable.
-          thumbnailRepository.evictSecureMemoryCache()
-
-          if (!secureFile.delete()) {
-            Log.w(TAG, "Restored but couldn't clean up secure copy: ${entity.secureFilePath}")
-          }
-          activeDao().deleteById(entity.id)
-          syncRegistry()
-
-          triggerMediaScan(context, restoreTarget.absolutePath)
-          succeeded += entity.id
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          Log.e(TAG, "Failed to restore ${entity.fileName}: ${e.message}", e)
-          if (firstRestoreError == null) firstRestoreError = e
-          _progress.value = _progress.value.copy(error = e.localizedMessage)
-          failed += entity.id
-        } finally {
-          bytesDone += entity.fileSize
         }
-      }
 
-      MediaLibraryEvents.notifyChanged()
-      _progress.value = _progress.value.copy(isComplete = true, overallProgress = 1f)
+        MediaLibraryEvents.notifyChanged()
+        _progress.value = _progress.value.copy(isComplete = true, overallProgress = 1f)
 
-      if (succeeded.isEmpty() && failed.isNotEmpty()) {
-        Result.failure(firstRestoreError ?: IOException("Failed to restore ${failed.size} file(s)"))
-      } else {
-        Result.success(BatchResult(succeeded, failed))
+        if (succeeded.isEmpty() && failed.isNotEmpty()) {
+          Result.failure(firstRestoreError ?: IOException("Failed to restore ${failed.size} file(s)"))
+        } else {
+          Result.success(BatchResult(succeeded, failed))
+        }
+      } finally {
+        activeTransferCount.decrementAndGet()
       }
     }
 
@@ -604,49 +757,54 @@ class SecureFolderRepository(
       VaultCrypto.ensureInitialized(context)
 
       resetOperation()
-      val succeeded = mutableListOf<Long>()
-      val failed = mutableListOf<Long>()
+      activeTransferCount.incrementAndGet()
+      try {
+        val succeeded = mutableListOf<Long>()
+        val failed = mutableListOf<Long>()
 
-      entities.forEachIndexed { index, entity ->
-        try {
-          checkCancellation()
-          updateProgress(
-            currentFile = entity.fileName,
-            currentFileIndex = index + 1,
-            totalFiles = entities.size,
-            currentFileProgress = 0.5f,
-            bytesProcessed = index.toLong(),
-            totalBytes = entities.size.toLong(),
-          )
+        entities.forEachIndexed { index, entity ->
+          try {
+            checkCancellation()
+            updateProgress(
+              currentFile = entity.fileName,
+              currentFileIndex = index + 1,
+              totalFiles = entities.size,
+              currentFileProgress = 0.5f,
+              bytesProcessed = index.toLong(),
+              totalBytes = entities.size.toLong(),
+            )
 
-          val secureFile = File(entity.secureFilePath)
-          val deleted = !secureFile.exists() || secureFile.delete()
+            val secureFile = File(entity.secureFilePath)
+            val deleted = !secureFile.exists() || secureFile.delete()
 
-          if (deleted) {
-            // Retain bookmarks, JAVID groups, thumbnails, tags, and timestamps in vault unless the user
-            // explicitly removes them via the Vault-Safe Data Manager.
-            activeDao().deleteById(entity.id)
-            succeeded += entity.id
-          } else {
-            Log.w(TAG, "Failed to delete secure file, keeping DB row: ${entity.secureFilePath}")
+            if (deleted) {
+              // Retain bookmarks, JAVID groups, thumbnails, tags, and timestamps in vault unless the user
+              // explicitly removes them via the Vault-Safe Data Manager.
+              activeDao().deleteById(entity.id)
+              succeeded += entity.id
+            } else {
+              Log.w(TAG, "Failed to delete secure file, keeping DB row: ${entity.secureFilePath}")
+              failed += entity.id
+            }
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete ${entity.fileName}: ${e.message}", e)
             failed += entity.id
           }
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          Log.e(TAG, "Failed to delete ${entity.fileName}: ${e.message}", e)
-          failed += entity.id
         }
-      }
 
-      thumbnailRepository.evictSecureMemoryCache()
-      syncRegistry()
-      _progress.value = _progress.value.copy(isComplete = true, overallProgress = 1f)
+        thumbnailRepository.evictSecureMemoryCache()
+        syncRegistry()
+        _progress.value = _progress.value.copy(isComplete = true, overallProgress = 1f)
 
-      if (succeeded.isEmpty() && failed.isNotEmpty()) {
-        Result.failure(IOException("Failed to delete ${failed.size} file(s)"))
-      } else {
-        Result.success(BatchResult(succeeded, failed))
+        if (succeeded.isEmpty() && failed.isNotEmpty()) {
+          Result.failure(IOException("Failed to delete ${failed.size} file(s)"))
+        } else {
+          Result.success(BatchResult(succeeded, failed))
+        }
+      } finally {
+        activeTransferCount.decrementAndGet()
       }
     }
 
@@ -873,7 +1031,12 @@ class SecureFolderRepository(
       } else {
         originalPath
       }
-    val originalParent = localPath?.let { File(it).parent }
+    val originalParent =
+      if (localPath != null && !DurableStorageManager.isInternalOrAppStorePath(localPath)) {
+        File(localPath).parent
+      } else {
+        null
+      }
     val audioDirectories =
       setOf(
         Environment.DIRECTORY_MUSIC,
@@ -961,18 +1124,6 @@ class SecureFolderRepository(
         null -> entity.originalPath
         else -> null
       }
-    val originalParent =
-      originalLocalPath
-        ?.let { File(it) }
-        ?.takeIf { it.isAbsolute }
-        ?.parentFile
-    if (originalParent != null &&
-      (originalParent.isDirectory || originalParent.mkdirs()) &&
-      originalParent.canWrite()
-    ) {
-      return uniqueFileIn(originalParent, entity.fileName)
-    }
-
     val mimeType = resolveMimeType(entity.mimeType, entity.fileName)
     val directory =
       when {
@@ -981,35 +1132,11 @@ class SecureFolderRepository(
         else -> Environment.DIRECTORY_DOWNLOADS
       }
     val fallback = File(Environment.getExternalStoragePublicDirectory(directory), "Restored")
-    Log.i(TAG, "Original restore folder is unavailable or not writable; using ${fallback.absolutePath}")
-    return uniqueFileIn(fallback, entity.fileName)
-  }
-
-  private fun uniqueFileIn(
-    dir: File,
-    fileName: String,
-  ): File {
-    require(
-      fileName.isNotBlank() &&
-        File(fileName).name == fileName &&
-        fileName != "." &&
-        fileName != ".." &&
-        '\u0000' !in fileName,
-    ) {
-      "Invalid filename: $fileName"
-    }
-    dir.mkdirs()
-    var candidate = File(dir, fileName)
-    if (!candidate.exists()) return candidate
-
-    val nameWithoutExt = candidate.nameWithoutExtension
-    val ext = candidate.extension
-    for (counter in 1..MAX_FILENAME_ATTEMPTS) {
-      val newName = if (ext.isNotEmpty()) "${nameWithoutExt}_$counter.$ext" else "${nameWithoutExt}_$counter"
-      candidate = File(dir, newName)
-      if (!candidate.exists()) return candidate
-    }
-    throw IOException("Could not generate unique filename for $fileName")
+    return resolveRestoreTargetWithFallback(
+      originalLocalPath = originalLocalPath,
+      fileName = entity.fileName,
+      fallbackDir = fallback,
+    )
   }
 
   private fun removeFromMediaStore(

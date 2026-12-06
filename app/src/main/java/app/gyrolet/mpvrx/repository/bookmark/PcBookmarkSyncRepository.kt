@@ -21,6 +21,7 @@ import app.gyrolet.mpvrx.domain.bookmark.BookmarkGroupConsolidator
 import app.gyrolet.mpvrx.domain.bookmark.BookmarkMediaMatcher
 import app.gyrolet.mpvrx.domain.bookmark.BookmarkTagRules
 import app.gyrolet.mpvrx.domain.bookmark.BookmarkThumbnailStore
+import app.gyrolet.mpvrx.domain.bookmark.JavidFilenameMatcher
 import app.gyrolet.mpvrx.domain.bookmark.OshashCalculator
 import app.gyrolet.mpvrx.domain.bookmark.SecureBookmarkStore
 import app.gyrolet.mpvrx.domain.secure.SecureFolderSession
@@ -571,9 +572,12 @@ class PcBookmarkSyncRepository(
               if (gRows.isEmpty()) return@mapNotNull null
               val refPair = refsByMedia[grp.groupKey]
               val extractedJavid =
-                grp.presetCode?.takeIf { it.isNotBlank() }
-                  ?: BookmarkMediaMatcher.extractJvidCode(grp.sourceLabel)
-                  ?: BookmarkMediaMatcher.extractJvidCode(grp.groupKey)
+                grp.presetCode?.takeIf { it.isNotBlank() }?.let {
+                  JavidFilenameMatcher.extractBracketedOrCanonicalCode(it) ?: it.trim().uppercase(java.util.Locale.ROOT)
+                }
+                  ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(grp.sourceLabel)
+                  ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(refPair?.second)
+                  ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(grp.groupKey)
                   ?: grp.groupKey
               val tagList =
                 gRows
@@ -592,10 +596,7 @@ class PcBookmarkSyncRepository(
                 tags = tagList,
                 updatedAt = grp.updatedAt,
               )
-            }.sortedWith(
-              compareByDescending<JavidCatalogEntry> { it.updatedAt }
-                .thenBy { it.javidCode },
-            )
+            }.let(JavidFilenameMatcher::deduplicateCatalogEntries)
         }.distinctUntilChanged()
       }
     }
@@ -1214,7 +1215,7 @@ class PcBookmarkSyncRepository(
 
         val candidateNames = listOf(decryptedName, decryptedOrigName).filter { it.isNotBlank() }.distinct()
         candidateNames.forEach { rawName ->
-          BookmarkMediaMatcher.extractJvidCode(rawName)?.let { code ->
+          JavidFilenameMatcher.extractBracketedOrCanonicalCode(rawName)?.let { code ->
             byJvid.putIfAbsent(code.uppercase(java.util.Locale.ROOT), entry)
           }
           BookmarkMediaMatcher.normalizedStem(rawName)?.let { stem ->
@@ -1228,9 +1229,11 @@ class PcBookmarkSyncRepository(
       var matchedCount = 0
       unlinked.forEach { grp ->
         val gJvid =
-          BookmarkMediaMatcher.extractJvidCode(grp.presetCode)
-            ?: BookmarkMediaMatcher.extractJvidCode(grp.sourceLabel)
-            ?: BookmarkMediaMatcher.extractJvidCode(grp.groupKey)
+          grp.presetCode?.takeIf { it.isNotBlank() }?.let {
+            JavidFilenameMatcher.extractBracketedOrCanonicalCode(it) ?: it.trim().uppercase(java.util.Locale.ROOT)
+          }
+            ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(grp.sourceLabel)
+            ?: JavidFilenameMatcher.extractBracketedOrCanonicalCode(grp.groupKey)
         val cand =
           gJvid?.let { byJvid[it.uppercase(java.util.Locale.ROOT)] }
             ?: grp.stemKey?.let { sk ->

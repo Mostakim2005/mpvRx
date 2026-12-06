@@ -124,4 +124,73 @@ class SecureSessionAndPathTest {
     assertTrue(DurablePreferencesSync.shouldMirrorPublicKey("default_playback_speed"))
     assertEquals(30_000L, SecureFolderSession.BACKGROUND_LOCK_GRACE_MS)
   }
+
+  @Test
+  fun restoreRejectsInternalAndAppVaultPathsAndFallsBack() {
+    assertTrue(
+      app.gyrolet.mpvrx.domain.storage.DurableStorageManager.isInternalOrAppStorePath(
+        "/data/user/0/app.gyrolet.mpvrx/files/secure_vault/video.mvx",
+      ),
+    )
+    assertTrue(
+      app.gyrolet.mpvrx.domain.storage.DurableStorageManager.isInternalOrAppStorePath(
+        "/storage/emulated/0/Documents/mpvRx/vault/legacy_123.bin",
+      ),
+    )
+    assertTrue(
+      app.gyrolet.mpvrx.domain.storage.DurableStorageManager.isInternalOrAppStorePath(
+        "/storage/emulated/0/Movies/.mpvRx/primary/.vault/media/abc.mvx",
+      ),
+    )
+    assertTrue(
+      !app.gyrolet.mpvrx.domain.storage.DurableStorageManager.isInternalOrAppStorePath(
+        "/storage/emulated/0/Movies/Clip.mp4",
+      ),
+    )
+
+    val tempRoot = java.nio.file.Files.createTempDirectory("mpvrx_restore_test").toFile()
+    try {
+      val fallbackDir = java.io.File(tempRoot, "Movies/Restored").apply { mkdirs() }
+      val writablePublicDir = java.io.File(tempRoot, "Downloads").apply { mkdirs() }
+
+      val fromInternal =
+        app.gyrolet.mpvrx.database.repository.SecureFolderRepository.resolveRestoreTargetWithFallback(
+          originalLocalPath = "/data/user/0/app.gyrolet.mpvrx/files/secure_vault/clip.mp4",
+          fileName = "clip.mp4",
+          fallbackDir = fallbackDir,
+          isDirWritable = { true },
+        )
+      assertEquals(java.io.File(fallbackDir, "clip.mp4").absolutePath, fromInternal.absolutePath)
+
+      val fromLegacyDocs =
+        app.gyrolet.mpvrx.database.repository.SecureFolderRepository.resolveRestoreTargetWithFallback(
+          originalLocalPath = "/storage/emulated/0/Documents/mpvRx/vault/clip.mp4",
+          fileName = "clip.mp4",
+          fallbackDir = fallbackDir,
+          isDirWritable = { true },
+        )
+      assertEquals(java.io.File(fallbackDir, "clip.mp4").absolutePath, fromLegacyDocs.absolutePath)
+
+      val fromVaultMedia =
+        app.gyrolet.mpvrx.database.repository.SecureFolderRepository.resolveRestoreTargetWithFallback(
+          originalLocalPath = "/storage/emulated/0/Movies/.mpvRx/.vault/media/clip.mp4",
+          fileName = "clip.mp4",
+          fallbackDir = fallbackDir,
+          isDirWritable = { true },
+        )
+      assertEquals(java.io.File(fallbackDir, "clip.mp4").absolutePath, fromVaultMedia.absolutePath)
+
+      val validOriginal = java.io.File(writablePublicDir, "clip.mp4").absolutePath
+      val fromValid =
+        app.gyrolet.mpvrx.database.repository.SecureFolderRepository.resolveRestoreTargetWithFallback(
+          originalLocalPath = validOriginal,
+          fileName = "clip.mp4",
+          fallbackDir = fallbackDir,
+          isDirWritable = { it.absolutePath == writablePublicDir.absolutePath },
+        )
+      assertEquals(validOriginal, fromValid.absolutePath)
+    } finally {
+      tempRoot.deleteRecursively()
+    }
+  }
 }
