@@ -17,8 +17,12 @@ class JavidFilenameMatcherTest {
       JavidFilenameMatcher.extractBracketedOrCanonicalCode("[ssis-001] Sample Title [1080p].mp4"),
     )
     assertEquals(
-      "ABC-123-C",
+      "ABC-123",
       JavidFilenameMatcher.extractBracketedOrCanonicalCode("[abc-123-c] Custom Cut.mkv"),
+    )
+    assertEquals(
+      "998877-123",
+      JavidFilenameMatcher.extractBracketedOrCanonicalCode("[998877-123] Uncensored Cut.mkv"),
     )
     assertEquals(
       "IPX-998",

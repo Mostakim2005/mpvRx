@@ -304,7 +304,15 @@ object DurableStorageManager {
   fun isInternalOrAppStorePath(rawPath: String?): Boolean {
     val norm = normalizeForMatching(rawPath) ?: return false
     if (isAppDurablePath(norm) || isVaultPath(norm)) return true
-    return norm.endsWith("/files/secure_vault") ||
+    return norm.endsWith("/.vault") ||
+      norm.contains("/.vault/") ||
+      norm.endsWith("/.vault_d") ||
+      norm.contains("/.vault_d/") ||
+      norm.endsWith("/.mpvrx") ||
+      norm.contains("/.mpvrx/") ||
+      norm.endsWith("/.store") ||
+      norm.contains("/.store/") ||
+      norm.endsWith("/files/secure_vault") ||
       norm.contains("/files/secure_vault/") ||
       norm.endsWith("/files/bookmark-thumbnails") ||
       norm.contains("/files/bookmark-thumbnails/") ||
