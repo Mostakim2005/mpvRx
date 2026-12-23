@@ -264,13 +264,22 @@ fun BookmarkGalleryContent(
   }.collectAsStateWithLifecycle(initialValue = emptyList())
   val hasUnlinkedItems = remember(items, isPrimarySecure) { isPrimarySecure && items.any { it.playableUri.isNullOrBlank() } }
 
+  val selectedCatalogKeys =
+    remember(selectedCatalogGroupKey, catalogEntries) {
+      val key = selectedCatalogGroupKey
+      if (key == null) {
+        emptySet()
+      } else {
+        catalogEntries.firstOrNull { it.groupKey == key }?.allGroupKeys() ?: setOf(key)
+      }
+    }
   val filtered =
     remember(
       items,
       selectedTags,
       onlyCurrentVideo,
       onlyUnlinked,
-      selectedCatalogGroupKey,
+      selectedCatalogKeys,
       currentMediaId,
       isPrimarySecure,
     ) {
@@ -278,7 +287,7 @@ fun BookmarkGalleryContent(
         .filterByTags(selectedTags.toSet())
         .filter { item ->
           val matchesCatalog =
-            selectedCatalogGroupKey == null || item.row.mediaId == selectedCatalogGroupKey
+            selectedCatalogKeys.isEmpty() || item.row.mediaId in selectedCatalogKeys
           val matchesVideo = !onlyCurrentVideo || currentMediaId == null || item.row.mediaId == currentMediaId
           val matchesUnlinked = !onlyUnlinked || (isPrimarySecure && item.playableUri.isNullOrBlank())
           matchesCatalog && matchesVideo && matchesUnlinked

@@ -254,6 +254,7 @@ object BookmarkThumbnailStore {
       FileOutputStream(tempFile).use { out ->
         out.write(encrypted)
         out.flush()
+        out.fd.sync()
       }
       if (!tempFile.renameTo(destFile)) {
         tempFile.delete()

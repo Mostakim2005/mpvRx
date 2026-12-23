@@ -87,8 +87,10 @@ class JavidFilenameMatcherTest {
     assertEquals("https://example.invalid/ssis-001", first.sourceUrl)
     assertEquals(listOf("Ending", "Fav", "Solo"), first.tags)
     assertEquals(200L, first.updatedAt)
+    assertEquals(setOf("vault_hash_123", "av_manager_ssis_001"), first.allGroupKeys())
 
     val second = result[1]
     assertEquals("ABP-456", second.javidCode)
+    assertEquals(setOf("vault_hash_999"), second.allGroupKeys())
   }
 }

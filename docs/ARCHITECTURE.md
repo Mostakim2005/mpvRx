@@ -174,7 +174,7 @@ sequenceDiagram
 * **Code Anchors (Grep Targets):**
   * `app/src/main/java/app/gyrolet/mpvrx/ui/bookmarks/BookmarkGalleryScreen.kt` -> `BookmarkGalleryScreen`, `BookmarkGalleryOverlay`, `BookmarkGalleryContent`, `onlyCurrentVideo`, `initialOnlyCurrentVideo`
   * `app/src/main/java/app/gyrolet/mpvrx/domain/bookmark/BookmarkGalleryRepository.kt` -> `observeItems`, `observeFilterTags`
-  * `app/src/main/java/app/gyrolet/mpvrx/domain/bookmark/SecureBookmarkStore.kt` -> `observeGalleryItems`, `migrateMediaToVault`, `migrateMediaToPublic`
+  * `app/src/main/java/app/gyrolet/mpvrx/domain/bookmark/SecureBookmarkStore.kt` -> `observeGalleryItems`, `migrateMediaToVault`
   * `app/src/main/java/app/gyrolet/mpvrx/ui/player/controls/components/BookmarkListContent.kt` -> `formatGlobalBookmarkTitle`, `BookmarkSplitPanel`
 
 ---

@@ -256,7 +256,12 @@ data class JavidCatalogEntry(
   val mediaTitle: String?,
   val tags: List<String>,
   val updatedAt: Long,
-)
+  val aliasGroupKeys: List<String> = emptyList(),
+) {
+  /** Includes merged duplicate group keys so gallery filtering shows every matching bookmark pre-consolidation. */
+  fun allGroupKeys(): Set<String> =
+    (aliasGroupKeys + groupKey).filterTo(LinkedHashSet()) { it.isNotBlank() }
+}
 
 /**
  * Coordinates two-way LAN bookmark sync with AV Manager (`vault.db`) <-> Stash (`localhost:9999`)
@@ -1515,8 +1520,13 @@ class PcBookmarkSyncRepository(
             }
           if (remoteAttempt.isSuccess) {
             val out = remoteAttempt.getOrThrow()
-            syncWithPcHub()
-            return@runCatching "Merged ${out.mergedClusters} cluster(s) on PC & Stash (-${out.tombstonedCount} duplicates)"
+            val syncRes = syncWithPcHub()
+            return@runCatching if (syncRes.isSuccess) {
+              "Merged ${out.mergedClusters} cluster(s) on PC & Stash (-${out.tombstonedCount} duplicates)"
+            } else {
+              val reason = syncRes.exceptionOrNull()?.message ?: "sync failed"
+              "Merged ${out.mergedClusters} cluster(s) on PC & Stash (-${out.tombstonedCount} duplicates), but refresh failed: $reason"
+            }
           }
         }
 

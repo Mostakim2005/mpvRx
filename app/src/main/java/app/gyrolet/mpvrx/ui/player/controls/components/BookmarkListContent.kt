@@ -80,9 +80,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.presentation.components.AppAdaptiveModal
 import app.gyrolet.mpvrx.database.entities.PlaybackBookmarkEntity
 import app.gyrolet.mpvrx.domain.bookmark.BookmarkGalleryRepository
 import app.gyrolet.mpvrx.domain.bookmark.BookmarkGalleryScope
@@ -1049,7 +1049,7 @@ internal fun BookmarkSplitPanel(
                   bookmark = bookmark,
                   positionSeconds = posSec,
                   selected = isSelected,
-                  compactLabels = cardCount >= 5,
+                  compactLabels = cols >= 3,
                   tagNames = tagsFor(bookmark),
                   isSecure = isSecureScope,
                   onClick = { onCardClick(bookmark) },
@@ -1135,7 +1135,7 @@ internal fun BookmarkSplitPanel(
                   bookmark = bookmark,
                   positionSeconds = posSec,
                   selected = isSelected,
-                  compactLabels = cardCount >= 5,
+                  compactLabels = cols >= 3,
                   tagNames = tagsFor(bookmark),
                   isSecure = isSecureScope,
                   onClick = { onCardClick(bookmark) },
@@ -1245,77 +1245,57 @@ internal fun BookmarkSplitPanel(
   }
 
   if (showTagFilterDialog) {
-    Dialog(
+    AppAdaptiveModal(
       onDismissRequest = { showTagFilterDialog = false },
-    ) {
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-      ) {
-        Column(
-          modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+      title = stringResource(R.string.bookmark_gallery_filter_tags),
+      bottomBar = {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+          horizontalArrangement = Arrangement.End,
         ) {
-          Row(
+          if (selectedTags.isNotEmpty()) {
+            TextButton(onClick = { selectedTags = emptyList() }) {
+              Text(stringResource(R.string.bookmark_gallery_clear_filters))
+            }
+          }
+          TextButton(onClick = { showTagFilterDialog = false }) {
+            Text(stringResource(R.string.generic_ok))
+          }
+        }
+      },
+    ) { _ ->
+      Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        if (availableTags.isEmpty()) {
+          Text(
+            text = stringResource(R.string.bookmark_gallery_empty),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        } else {
+          FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            Text(
-              text = stringResource(R.string.bookmark_gallery_filter_tags),
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-            )
-            Icon(
-              Icons.RoundedFilled.Close,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp).clickable { showTagFilterDialog = false },
-            )
-          }
-          if (availableTags.isEmpty()) {
-            Text(
-              text = stringResource(R.string.bookmark_gallery_empty),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          } else {
-            FlowRow(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              availableTags.forEach { tag ->
-                val isSelected = tag in selectedTags
-                Surface(
-                  shape = RoundedCornerShape(8.dp),
-                  color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
-                  modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                    selectedTags = if (isSelected) selectedTags - tag else selectedTags + tag
-                  },
-                ) {
-                  Text(
-                    text = "#$tag",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                  )
-                }
+            availableTags.forEach { tag ->
+              val isSelected = tag in selectedTags
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                  selectedTags = if (isSelected) selectedTags - tag else selectedTags + tag
+                },
+              ) {
+                Text(
+                  text = "#$tag",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
               }
-            }
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.End,
-          ) {
-            if (selectedTags.isNotEmpty()) {
-              TextButton(onClick = { selectedTags = emptyList() }) {
-                Text(stringResource(R.string.bookmark_gallery_clear_filters))
-              }
-            }
-            TextButton(onClick = { showTagFilterDialog = false }) {
-              Text("Done")
             }
           }
         }

@@ -253,18 +253,23 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
     val progressiveNavigationBlur by appearancePreferences.progressiveNavigationBlur.collectAsState()
     val appBackgroundBackdrop = LocalAppBackgroundBackdrop.current
     val backdropBackgroundColor = MaterialTheme.colorScheme.background
-    val liquidLayerBackdrop = rememberLayerBackdrop {
-      // Previews or other hosts without a background capture still need an opaque source.
-      if (appBackgroundBackdrop == null) drawRect(backdropBackgroundColor)
-      drawContent()
-    }
+    val liquidLayerBackdrop =
+      if (liquidGlassEnabled) {
+        rememberLayerBackdrop {
+          // Previews or other hosts without a background capture still need an opaque source.
+          if (appBackgroundBackdrop == null) drawRect(backdropBackgroundColor)
+          drawContent()
+        }
+      } else {
+        null
+      }
     // Transparent pages contain text without the wallpaper behind it. Composite the real
     // background before blur/refraction so the original sharp text cannot show through.
     val liquidNavigationBackdrop =
-      if (appBackgroundBackdrop != null) {
-        rememberCombinedBackdrop(appBackgroundBackdrop, liquidLayerBackdrop)
-      } else {
-        liquidLayerBackdrop
+      when {
+        liquidLayerBackdrop == null -> null
+        appBackgroundBackdrop != null -> rememberCombinedBackdrop(appBackgroundBackdrop, liquidLayerBackdrop)
+        else -> liquidLayerBackdrop
       }
     val hideNavigationBar = NavigationBarState.shouldHideNavigationBar
     val isPermissionDenied = NavigationBarState.isPermissionDenied
@@ -592,7 +597,7 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
                 .padding(tvContentPadding)
                 .then(
                     when {
-                      liquidGlassEnabled -> Modifier.layerBackdrop(liquidLayerBackdrop)
+                      liquidGlassEnabled && liquidLayerBackdrop != null -> Modifier.layerBackdrop(liquidLayerBackdrop)
                       !legacyNavigationBar -> Modifier.hazeSource(navigationBackdrop)
                       else -> Modifier
                     },
@@ -623,7 +628,7 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
                   .nestedScroll(NavigationBarState.navScrollConnection)
                   .then(
                     when {
-                      liquidGlassEnabled -> Modifier.layerBackdrop(liquidLayerBackdrop)
+                      liquidGlassEnabled && liquidLayerBackdrop != null -> Modifier.layerBackdrop(liquidLayerBackdrop)
                       !legacyNavigationBar -> Modifier.hazeSource(navigationBackdrop)
                       else -> Modifier
                     },

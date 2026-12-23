@@ -159,6 +159,7 @@ object DurableVaultMigration {
         var finalSize = secRow.fileSize
         val hasBadOriginalPath =
           decryptedOrig.isNotBlank() && DurableStorageManager.isInternalOrAppStorePath(decryptedOrig)
+        var didMigrateRow = false
 
         if (currentFile.isFile && (!isInsideDir(currentFile, vaultMediaDir) || !VaultCrypto.isEncryptedFile(currentFile))) {
           val plainSize =
@@ -191,20 +192,24 @@ object DurableVaultMigration {
             runCatching { currentFile.delete() }
             finalPath = destFile.absolutePath
             finalSize = plainSize
+            didMigrateRow = true
           } else {
             runCatching { destFile.delete() }
           }
         } else if (hasBadOriginalPath) {
           secureMediaDao.insert(secRow.copy(originalPath = ""))
+          didMigrateRow = true
         }
 
-        migratedRecords +=
-          MigratedVaultRecord(
-            oldPaths = setOf(secRow.secureFilePath, decryptedOrig, finalPath),
-            vaultPath = finalPath,
-            displayTitle = decryptedName,
-            plainSize = finalSize,
-          )
+        if (didMigrateRow) {
+          migratedRecords +=
+            MigratedVaultRecord(
+              oldPaths = setOf(secRow.secureFilePath, decryptedOrig, finalPath),
+              vaultPath = finalPath,
+              displayTitle = decryptedName,
+              plainSize = finalSize,
+            )
+        }
       }
 
       // 3. Recover any untracked physical files left in legacy vault dirs so no file is stranded

@@ -87,6 +87,7 @@ object JavidFilenameMatcher {
               ?: sortedBucket.firstNotNullOfOrNull { it.mediaTitle?.takeIf(String::isNotBlank) },
           tags = bucket.flatMap { it.tags }.distinct().sorted().take(8),
           updatedAt = bucket.maxOf { it.updatedAt },
+          aliasGroupKeys = bucket.map { it.groupKey }.distinct(),
         )
       }
     }.sortedWith(

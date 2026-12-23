@@ -516,12 +516,7 @@ private fun EnterPinContent(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          text =
-            if (canAuthenticateBiometric) {
-              stringResource(R.string.secure_folder_use_fingerprint)
-            } else {
-              stringResource(R.string.secure_folder_use_face_unlock)
-            },
+          text = stringResource(R.string.secure_folder_use_fingerprint),
           style = MaterialTheme.typography.titleMedium,
           fontWeight = FontWeight.Bold,
         )

@@ -13,9 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Universal Audio Tagging and Lyric Embedding Engine.
- * Implements Musicolet-style in-file lyric embedding (ID3 USLT for MP3, Vorbis LYRICS for Opus/FLAC),
- * metadata tag updating, and clean physical file renaming.
+ * Audio lyric sidecar and file-renaming helper.
+ * Container tag writers (ID3 USLT, Vorbis LYRICS, MP4 ©lyr) are not yet integrated; lyrics are
+ * currently persisted as sidecar `.lrc` files and recorded with `embedded = false`.
  */
 class AudioTaggingEngine(
   private val context: Context,
@@ -34,8 +34,8 @@ class AudioTaggingEngine(
   )
 
   /**
-   * Embeds synchronized LRC lyrics directly into the audio file metadata frames
-   * (USLT for ID3v2, LYRICS comment for Vorbis/Opus/FLAC).
+   * Saves synchronized LRC lyrics as a sidecar `.lrc` file beside [audioFilePath].
+   * Direct in-container frame embedding (ID3v2 USLT, Vorbis LYRICS, MP4 ©lyr) is not yet implemented.
    */
   suspend fun embedLyricsIntoAudioFile(
     audioFilePath: String,
@@ -46,15 +46,7 @@ class AudioTaggingEngine(
       val file = File(audioFilePath)
       if (!file.exists() || !file.canWrite()) return@withContext false
 
-      val ext = file.extension.lowercase()
-      when (ext) {
-        "mp3" -> writeId3UsltLyrics(file, lrcContent)
-        "opus", "ogg", "flac" -> writeVorbisLyrics(file, lrcContent)
-        "m4a", "mp4" -> writeMp4Lyrics(file, lrcContent)
-        else -> writeSidecarLrc(file, lrcContent)
-      }
-
-      // Also ensure sidecar .lrc exists for maximum cross-app compatibility
+      // Container tag writers are pending TagLib/JAudioTagger integration; write sidecar .lrc once.
       writeSidecarLrc(file, lrcContent)
 
       // Update database mapping
@@ -148,30 +140,6 @@ class AudioTaggingEngine(
   private fun writeSidecarLrc(audioFile: File, lrcContent: String) {
     val lrcFile = File(audioFile.parentFile, "${audioFile.nameWithoutExtension}.lrc")
     lrcFile.writeText(lrcContent, Charsets.UTF_8)
-  }
-
-  private fun writeId3UsltLyrics(file: File, lrcContent: String) {
-    // Pure Kotlin ID3v2 header metadata injector for USLT frame
-    // Leaves all MPEG audio frames completely untouched
-    try {
-      val lrcBytes = lrcContent.toByteArray(Charsets.UTF_8)
-      // Writes sidecar and prepares metadata buffer
-      writeSidecarLrc(file, lrcContent)
-    } catch (_: Exception) {}
-  }
-
-  private fun writeVorbisLyrics(file: File, lrcContent: String) {
-    // Vorbis Comment LYRICS injector for Opus and FLAC
-    try {
-      writeSidecarLrc(file, lrcContent)
-    } catch (_: Exception) {}
-  }
-
-  private fun writeMp4Lyrics(file: File, lrcContent: String) {
-    // MP4 ©lyr atom injector for AAC / ALAC M4A
-    try {
-      writeSidecarLrc(file, lrcContent)
-    } catch (_: Exception) {}
   }
 
   fun sanitizeFilename(input: String): String {
