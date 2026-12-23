@@ -114,6 +114,9 @@ interface SecureBookmarkDao {
     updatedAt: Long = System.currentTimeMillis(),
   )
 
+  @Query("SELECT * FROM secure_bookmarks WHERE id = :id LIMIT 1")
+  suspend fun findById(id: Long): SecureBookmarkEntity?
+
   @Query("SELECT * FROM secure_bookmarks WHERE syncUuid = :syncUuid LIMIT 1")
   suspend fun findBookmarkBySyncUuid(syncUuid: String): SecureBookmarkEntity?
 

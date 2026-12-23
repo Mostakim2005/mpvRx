@@ -191,9 +191,13 @@ class PlaybackStateRepositoryImpl(
     }
     if (oldSecure) {
       val secDao = targetVaultDb(oldTitle).securePlaybackStateDao()
-      val existing = secDao.getByMediaKey(VaultCrypto.hmacKey(oldTitle)) ?: return
-      secDao.upsert(existing.copy(mediaKey = VaultCrypto.hmacKey(newTitle), updatedAt = System.currentTimeMillis()))
-      secDao.deleteByMediaKey(VaultCrypto.hmacKey(oldTitle))
+      val oldHash = VaultCrypto.hmacKey(oldTitle)
+      val newHash = VaultCrypto.hmacKey(newTitle)
+      val existing = secDao.getByMediaKey(oldHash) ?: return
+      secDao.upsert(existing.copy(mediaKey = newHash, updatedAt = System.currentTimeMillis()))
+      if (oldHash != newHash) {
+        secDao.deleteByMediaKey(oldHash)
+      }
       val cache = targetVaultCache(oldTitle)
       cache.remove(oldTitle)?.let { state ->
         if (SecureFolderSession.isUnlocked) {

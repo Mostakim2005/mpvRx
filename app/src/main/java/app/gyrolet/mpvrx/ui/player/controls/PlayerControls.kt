@@ -321,7 +321,7 @@ internal fun AudioPlayerScreen(
   }
 
   // Only sheets and panels sample this layer; the controls would otherwise sample themselves.
-  val audioBackdrop = rememberLayerBackdrop()
+  val audioBackdrop = if (enableLiquidGlass) rememberLayerBackdrop() else null
   Box(modifier = modifier.fillMaxSize()) {
     AudioPlayerControls(
       viewModel = viewModel,
@@ -329,13 +329,13 @@ internal fun AudioPlayerScreen(
       onBackPress = onBackPress,
       onOpenSheet = onOpenSheet,
       onOpenPanel = onOpenPanel,
-      modifier = if (enableLiquidGlass) Modifier.layerBackdrop(audioBackdrop) else Modifier,
-      sheetBackdrop = audioBackdrop.takeIf { enableLiquidGlass },
+      modifier = if (enableLiquidGlass && audioBackdrop != null) Modifier.layerBackdrop(audioBackdrop) else Modifier,
+      sheetBackdrop = audioBackdrop,
       inAppSheet = inAppSheet,
     )
 
     CompositionLocalProvider(
-      LocalKyantPlayerBackdrop provides audioBackdrop.takeIf { enableLiquidGlass },
+      LocalKyantPlayerBackdrop provides audioBackdrop,
     ) {
       PlayerSheets(
         viewModel = viewModel,
@@ -1037,20 +1037,24 @@ fun PlayerControls(
   val videoFrameReady = videoSurface?.textureFrameReadyState?.collectAsState()?.value == true
   // Recreate the recorder with the actual source scene. The old persistent recorder could
   // keep painting a released TextureView's pixels after an HDR/native-surface handoff.
-  val videoBackdrop = key(glassSource, isHdrOutputEnabled, liquidGlassInHdr) {
+  val videoBackdrop = key(glassSource, isHdrOutputEnabled, liquidGlassInHdr, enableLiquidGlass) {
     // HDR output changes the captured colorspace even when the TextureView stays mounted.
     // A new recorder must not replay pre-HDR pixels or filters over the new output.
-    rememberLayerBackdrop(
-      onDraw = {
-        if (!playbackSessionState.videoReconfiguring) {
-          with(glassSource) { drawVideo() }
-        }
-      },
-    )
+    if (enableLiquidGlass) {
+      rememberLayerBackdrop(
+        onDraw = {
+          if (!playbackSessionState.videoReconfiguring) {
+            with(glassSource) { drawVideo() }
+          }
+        },
+      )
+    } else {
+      null
+    }
   }
   // Native HDR output is a separate SurfaceView: Kyaant cannot sample it from Compose.
   // Hide the live sampler during mode changes and use the non-sampling frosted treatment.
-  val playerKyantBackdrop = videoBackdrop.takeIf {
+  val playerKyantBackdrop = videoBackdrop?.takeIf {
     enableLiquidGlass &&
       (!isHdrOutputEnabled || liquidGlassInHdr) &&
       !playbackSessionState.videoReconfiguring &&
@@ -1201,7 +1205,7 @@ fun PlayerControls(
       animationState = videoOpenAnimState,
     )
     if (enableLiquidGlass && playerKyantBackdrop != null) {
-      VideoGlassBackdropSource(glassSource, videoBackdrop)
+      VideoGlassBackdropSource(glassSource, playerKyantBackdrop)
     }
     if (brightness < 0) {
       Box(

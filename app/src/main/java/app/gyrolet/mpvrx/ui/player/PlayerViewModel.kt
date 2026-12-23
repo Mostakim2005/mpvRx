@@ -2752,40 +2752,61 @@ fun restartFromBeginning() {
             )
           }
         }
-      val insertedId =
-        if (isSecure) {
-          val id = secureBookmarkStore.add(draft)
-          secureBookmarkStore.ensureGroupMetadata(
-            groupKey = draft.mediaId,
-            metadata = metaSnapshot,
-            forceLinkRawMediaId = true,
-          )
-          id
-        } else {
-          val id = playbackBookmarkDao.add(draft)
-          app.gyrolet.mpvrx.domain.bookmark.PlaybackBookmarkOps.ensureGroupMetadata(
-            dao = playbackBookmarkDao,
-            groupKey = draft.mediaId,
-            metadata = metaSnapshot,
-            forceLinkRawMediaId = true,
-          )
-          id
-        }
-      recordBookmarkMediaRef(draft.mediaId)
-      val capturedPath = thumbDeferred?.await()
-      if (capturedPath != null) {
-        val updatedRows =
+      var capturedPath: String? = null
+      var attached = false
+      try {
+        val insertedId =
           if (isSecure) {
-            secureBookmarkStore.updateThumbnail(insertedId, capturedPath)
+            val id = secureBookmarkStore.add(draft)
+            secureBookmarkStore.ensureGroupMetadata(
+              groupKey = draft.mediaId,
+              metadata = metaSnapshot,
+              forceLinkRawMediaId = true,
+            )
+            id
           } else {
-            playbackBookmarkDao.updateThumbnail(insertedId, capturedPath)
+            val id = playbackBookmarkDao.add(draft)
+            app.gyrolet.mpvrx.domain.bookmark.PlaybackBookmarkOps.ensureGroupMetadata(
+              dao = playbackBookmarkDao,
+              groupKey = draft.mediaId,
+              metadata = metaSnapshot,
+              forceLinkRawMediaId = true,
+            )
+            id
           }
-        if (updatedRows == 0) {
-          app.gyrolet.mpvrx.domain.bookmark.BookmarkThumbnailStore.deleteThumbnail(
-            appContext,
-            capturedPath,
-            isSecure = isSecure,
-          )
+        recordBookmarkMediaRef(draft.mediaId)
+        capturedPath = thumbDeferred?.await()
+        if (capturedPath != null) {
+          val updatedRows =
+            if (isSecure) {
+              secureBookmarkStore.updateThumbnail(insertedId, capturedPath)
+            } else {
+              playbackBookmarkDao.updateThumbnail(insertedId, capturedPath)
+            }
+          attached = updatedRows > 0
+        }
+      } finally {
+        if (!attached) {
+          val orphanPath =
+            capturedPath
+              ?: if (thumbDeferred != null && thumbDeferred.isCompleted && !thumbDeferred.isCancelled) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                  runCatching { thumbDeferred.await() }.getOrNull()
+                }
+              } else {
+                null
+              }
+          if (orphanPath != null) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+              app.gyrolet.mpvrx.domain.bookmark.BookmarkThumbnailStore.deleteThumbnail(
+                appContext,
+                orphanPath,
+                isSecure = isSecure,
+              )
+            }
+          } else {
+            thumbDeferred?.cancel()
+          }
         }
       }
     }

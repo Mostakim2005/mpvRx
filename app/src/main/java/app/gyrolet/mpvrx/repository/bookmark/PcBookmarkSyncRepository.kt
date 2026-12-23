@@ -690,14 +690,14 @@ class PcBookmarkSyncRepository(
         }
 
         val gate = Semaphore(24)
-        var discoveredUrl: String? = null
+        val discoveredUrl = java.util.concurrent.atomic.AtomicReference<String?>(null)
         coroutineScope {
           val jobs =
             candidates.map { base ->
               async {
-                if (discoveredUrl != null) return@async null
+                if (discoveredUrl.get() != null) return@async null
                 gate.withPermit {
-                  if (discoveredUrl != null) return@withPermit null
+                  if (discoveredUrl.get() != null) return@withPermit null
                   runCatching {
                     val req = Request.Builder().url("$base/api/sync/ping").get().build()
                     probeClient.newCall(req).execute().use { resp ->
@@ -707,14 +707,14 @@ class PcBookmarkSyncRepository(
                       if (ping.app == "av-manager") base else null
                     }
                   }.getOrNull()?.also { found ->
-                    discoveredUrl = found
+                    discoveredUrl.compareAndSet(null, found)
                   }
                 }
               }
             }
           jobs.awaitAll()
         }
-        discoveredUrl ?: error("No AV Manager server found on Wi-Fi or USB")
+        discoveredUrl.get() ?: error("No AV Manager server found on Wi-Fi or USB")
       }
     }
 
@@ -1168,6 +1168,20 @@ class PcBookmarkSyncRepository(
 
   private val lastAutoMatchAtMs = java.util.concurrent.atomic.AtomicLong(0L)
 
+  private suspend fun hasLiveMediaRef(groupKey: String): Boolean {
+    val ref = tagDao.mediaRef(groupKey) ?: return false
+    val uri = dec(ref.playableUri).trim()
+    if (uri.isBlank()) return false
+    return when {
+      uri.startsWith("/") -> File(uri).isFile
+      uri.startsWith("file://", ignoreCase = true) -> {
+        val path = runCatching { Uri.parse(uri).path }.getOrNull()
+        !path.isNullOrBlank() && File(path).isFile
+      }
+      else -> true
+    }
+  }
+
   /** Throttled trigger: matches orphan AV/JAVID groups strictly against unlocked Primary Vault videos. */
   suspend fun autoMatchOrphanGroupsIfNeeded(
     force: Boolean = false,
@@ -1180,7 +1194,7 @@ class PcBookmarkSyncRepository(
       if (!force && (now - prev) < minIntervalMs) return@withContext 0
       val hasUnlinked =
         bookmarkDao.getAllGroups().any { g ->
-          tagDao.mediaRef(g.groupKey) == null && bookmarkDao.countInGroup(g.groupKey) > 0
+          !hasLiveMediaRef(g.groupKey) && bookmarkDao.countInGroup(g.groupKey) > 0
         }
       if (!hasUnlinked) return@withContext 0
       if (!force && !lastAutoMatchAtMs.compareAndSet(prev, now)) return@withContext 0
@@ -1195,7 +1209,7 @@ class PcBookmarkSyncRepository(
       val groups = bookmarkDao.getAllGroups().map { it.toDomain() }
       val unlinked =
         groups.filter { g ->
-          tagDao.mediaRef(g.groupKey) == null && bookmarkDao.countInGroup(g.groupKey) > 0
+          !hasLiveMediaRef(g.groupKey) && bookmarkDao.countInGroup(g.groupKey) > 0
         }
       if (unlinked.isEmpty()) return@withContext 0
 

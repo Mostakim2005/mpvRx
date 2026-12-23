@@ -588,7 +588,9 @@ class SecureBookmarkStore(
     fallbackMediaId: String,
     fallbackThumbnailPath: String? = null,
   ) = withContext(Dispatchers.IO) {
-    val existing = bookmarkDao.getInGroup(fallbackMediaId).firstOrNull { it.id == bookmarkId }
+    val existing =
+      bookmarkDao.getInGroup(fallbackMediaId).firstOrNull { it.id == bookmarkId }
+        ?: bookmarkDao.findById(bookmarkId)
     val thumbPath = existing?.let { decNullable(it.thumbnailPath) } ?: fallbackThumbnailPath
     val sUuid = existing?.syncUuid?.trim()?.takeIf { it.isNotEmpty() }
     if (!SecureFolderSession.isDecoyUnlocked && sUuid != null) {
@@ -667,7 +669,7 @@ class SecureBookmarkStore(
           ),
         )
       } else {
-        val nextCount = if (norm in existingNames) currentMem.useCount + 1 else currentMem.useCount + 1
+        val nextCount = if (norm in existingNames) currentMem.useCount else currentMem.useCount + 1
         tagDao.upsertMemory(
           currentMem.copy(
             displayName = enc(norm),
@@ -867,9 +869,11 @@ class SecureBookmarkStore(
 
     if (movingBookmarks.isNotEmpty() || existingRetainedKey != null || sourceGroup != null) {
       val existingSecure = getInGroup(preferredGroupKey).mapTo(HashSet()) { it.positionMs to it.title.trim() }
+      val movedPublicTags = ArrayList<String>()
       movingBookmarks.forEach { oldBm ->
         val key = oldBm.positionMs to oldBm.title.trim()
         val oldTags = publicTagDao.tagsFor(oldBm.id)
+        oldTags.forEach { movedPublicTags += it.name }
         if (key !in existingSecure) {
           existingSecure += key
           val newThumbPath =
@@ -951,7 +955,7 @@ class SecureBookmarkStore(
       expandedAliasIds.forEach { publicTagDao.deleteMediaRef(it) }
       prunePublicTagMemoryForMovedTags(
         publicTagDao = publicTagDao,
-        movedTags = movingBookmarks.flatMap { tagsFor(it.id) }.map { it.name },
+        movedTags = movedPublicTags,
       )
 
       movingBookmarks.forEach { oldBm ->

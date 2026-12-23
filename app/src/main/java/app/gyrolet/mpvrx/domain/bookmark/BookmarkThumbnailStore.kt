@@ -201,6 +201,7 @@ object BookmarkThumbnailStore {
       }
       publicBitmapCache.remove(existingPath)
       secureBitmapCache.remove(existingPath)
+      decoyBitmapCache.remove(existingPath)
       if (isInsideAnyAppThumbnailDir(context, existingPath) && destFile.absolutePath != source.absolutePath) {
         runCatching { source.delete() }
       }
@@ -402,6 +403,6 @@ object BookmarkThumbnailStore {
     context: Context,
     path: String,
   ): Boolean =
-    isInsidePrivateDir(context, path, isSecure = true) ||
+    isInsidePrivateDir(context, path, isSecure = true, allowBothSecureCompartments = true) ||
       isInsidePrivateDir(context, path, isSecure = false)
 }

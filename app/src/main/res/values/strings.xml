@@ -3372,6 +3372,7 @@
   <string name="vault_control_hub_decoy_clear_summary">Deletes all decoy files and removes the decoy PIN without touching your main vault</string>
   <string name="vault_control_hub_decoy_cleared">Decoy vault cleared</string>
   <string name="vault_control_hub_decoy_pin_same_error">Decoy PIN must be different from your Primary PIN</string>
+  <string name="vault_control_hub_decoy_pin_length_mismatch_error">Update or clear your Decoy PIN before changing PIN length</string>
   <string name="vault_control_hub_av_section">AV Manager &amp; Stash Sync</string>
   <string name="vault_control_hub_av_configure">Configure &amp; Sync AV Manager</string>
   <string name="vault_control_hub_data_section">Vault-Safe Data Manager</string>

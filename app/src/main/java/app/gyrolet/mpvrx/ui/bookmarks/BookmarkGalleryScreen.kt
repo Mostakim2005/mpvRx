@@ -272,7 +272,7 @@ fun BookmarkGalleryContent(
       onlyUnlinked,
       selectedCatalogGroupKey,
       currentMediaId,
-      secureOnly,
+      isPrimarySecure,
     ) {
       items
         .filterByTags(selectedTags.toSet())
@@ -280,7 +280,7 @@ fun BookmarkGalleryContent(
           val matchesCatalog =
             selectedCatalogGroupKey == null || item.row.mediaId == selectedCatalogGroupKey
           val matchesVideo = !onlyCurrentVideo || currentMediaId == null || item.row.mediaId == currentMediaId
-          val matchesUnlinked = !onlyUnlinked || (!secureOnly && item.playableUri.isNullOrBlank())
+          val matchesUnlinked = !onlyUnlinked || (isPrimarySecure && item.playableUri.isNullOrBlank())
           matchesCatalog && matchesVideo && matchesUnlinked
         }
     }

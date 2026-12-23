@@ -293,12 +293,14 @@ class App :
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
     BitmapMemoryCaches.trimMemory(level)
+    app.gyrolet.mpvrx.ui.player.PlayerSheetTransitions.trimMemory(level)
   }
 
   @Suppress("DEPRECATION")
   override fun onLowMemory() {
     super.onLowMemory()
     BitmapMemoryCaches.trimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+    app.gyrolet.mpvrx.ui.player.PlayerSheetTransitions.trimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

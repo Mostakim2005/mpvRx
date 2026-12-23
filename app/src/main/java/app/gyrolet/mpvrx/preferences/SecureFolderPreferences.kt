@@ -73,6 +73,10 @@ class SecureFolderPreferences(
   fun verifyDecoyPin(pin: String): Boolean =
     isDecoyActive() && PinHasher.verify(pin, decoyPinSalt.get(), decoyPinHash.get())
 
+  /** Checks against the saved decoy PIN even while decoy mode is temporarily toggled off. */
+  fun matchesSavedDecoyPin(pin: String): Boolean =
+    isDecoyPinSet() && PinHasher.verify(pin, decoyPinSalt.get(), decoyPinHash.get())
+
   fun clearDecoyPin() {
     isDecoyEnabled.set(false)
     decoyPinHash.set("")

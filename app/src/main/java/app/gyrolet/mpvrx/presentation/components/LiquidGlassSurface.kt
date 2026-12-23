@@ -73,7 +73,7 @@ fun rememberSceneGlassBackdrop(content: Backdrop?): Backdrop? {
 
 @Composable
 fun ProvideLiquidGlassBackdrop(
-  backdrop: Backdrop,
+  backdrop: Backdrop?,
   enabled: Boolean = true,
   content: @Composable () -> Unit,
 ) {

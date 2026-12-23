@@ -345,6 +345,23 @@ internal object PlayerSheetTransitions {
     browserMini = null
   }
 
+  /** Releases cached fullscreen hardware snapshots under memory pressure when idle. */
+  fun trimMemory(level: Int) {
+    if (motion != null || drag != null) return
+    if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+      cachedFull = null
+      return
+    }
+    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+      level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+      level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+    ) {
+      browserBackdrop = null
+      browserMini = null
+      cachedFull = null
+    }
+  }
+
   private fun endpoints(source: PlayerSheetDestination, mediaId: String): PlayerSheetEndpoints? {
     val placement = miniPlacement ?: return null
     val pair = if (source == PlayerSheetDestination.MINI) {
@@ -561,7 +578,9 @@ private fun Modifier.recordPlayerSheet(
   mediaId: String?,
   shape: Shape,
   backgroundColor: Color,
+  recordEnabled: Boolean = true,
 ): Modifier {
+  if (!recordEnabled && destination == null) return this
   val context = LocalGraphicsContext.current
   val view = LocalView.current
   val density = LocalDensity.current
@@ -617,8 +636,8 @@ internal fun Modifier.playerSheetAnchor(
 ): Modifier = recordPlayerSheet(destination, mediaId, shape, backgroundColor)
 
 @Composable
-internal fun Modifier.playerSheetBackdrop(): Modifier =
-  recordPlayerSheet(null, null, RectangleShape, Color.Transparent)
+internal fun Modifier.playerSheetBackdrop(enabled: Boolean = true): Modifier =
+  recordPlayerSheet(null, null, RectangleShape, Color.Transparent, recordEnabled = enabled)
 
 @Composable
 internal fun Modifier.playerSheetMiniPlacement(shape: Shape, backgroundColor: Color): Modifier {

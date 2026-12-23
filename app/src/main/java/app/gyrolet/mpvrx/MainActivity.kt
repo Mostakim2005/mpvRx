@@ -730,7 +730,7 @@ open class MainActivity : AppCompatActivity() {
       }
 
       if (hasNavEntries) {
-        val miniPlayerBackdrop = rememberLiquidGlassBackdrop()
+        val miniPlayerBackdrop = if (liquidGlassEnabled) rememberLiquidGlassBackdrop() else null
         var browserRootLeft by remember { mutableStateOf(0f) }
         BoxWithConstraints(modifier = Modifier.fillMaxSize().onGloballyPositioned { browserRootLeft = it.positionInRoot().x }) {
           val density = LocalDensity.current
@@ -771,6 +771,12 @@ open class MainActivity : AppCompatActivity() {
           }
           val miniPlayerShape = rememberMiniPlayerShape()
 
+          val needsSheetBackdrop =
+            NavigationBarState.isMiniPlayerVisible ||
+              PlayerSheetTransitions.motion != null ||
+              PlayerSheetTransitions.drag != null ||
+              PlayerSheetTransitions.collapsedMediaId != null ||
+              PlayerSheetTransitions.expandingMediaId != null
           CompositionLocalProvider(
             LocalNavigationBarHeight provides NavigationBarState.bottomOverlayClearance,
           ) {
@@ -779,7 +785,7 @@ open class MainActivity : AppCompatActivity() {
                 Modifier
                   .fillMaxSize()
                   .coveredByInAppMusicSheet(musicSheet)
-                  .playerSheetBackdrop()
+                  .playerSheetBackdrop(enabled = needsSheetBackdrop)
                   .captureLiquidGlassBackdrop(miniPlayerBackdrop, liquidGlassEnabled),
               backStack = typedBackstack,
               opaqueFrom = app.gyrolet.mpvrx.ui.preferences.PreferencesScreen,

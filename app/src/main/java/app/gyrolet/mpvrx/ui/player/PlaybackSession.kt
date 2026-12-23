@@ -692,20 +692,23 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
               activated = true
               surfaceCallbackHandler.post {
                 android.view.Choreographer.getInstance().postFrameCallback {
-                  val callbackToInvoke =
-                    nativeLock.withLock {
-                      val stillCurrent =
-                        token == surfaceAttachmentToken &&
-                          attachedSurfaceOwner === owner &&
-                          rendererOutputReady &&
-                          initialized
-                      if (!stillCurrent) return@withLock null
-                      restoreSuspendedVideoTrackLocked()
-                      applyDeferredVideoSelectionLocked()
-                      clearVideoReconfiguringLocked()
-                      onRendererReady
-                    }
-                  callbackToInvoke?.invoke()
+                  // Run nativeLock off the main thread so a slow libmpv reconfigure cannot ANR the UI.
+                  nativeEvents.launch {
+                    val callbackToInvoke =
+                      nativeLock.withLock {
+                        val stillCurrent =
+                          token == surfaceAttachmentToken &&
+                            attachedSurfaceOwner === owner &&
+                            rendererOutputReady &&
+                            initialized
+                        if (!stillCurrent) return@withLock null
+                        restoreSuspendedVideoTrackLocked()
+                        applyDeferredVideoSelectionLocked()
+                        clearVideoReconfiguringLocked()
+                        onRendererReady
+                      }
+                    callbackToInvoke?.let { callback -> surfaceCallbackHandler.post { callback() } }
+                  }
                 }
               }
               return@launch
@@ -1002,6 +1005,7 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
     supersededStopGeneration = 0L
     suspendedVideoTrack = null
     deferredVideoSelectionGeneration = null
+    clearVideoReconfiguringLocked()
     desiredPaused = true
     loadedGeneration = 0L
     pendingPositionRestoreGeneration = 0L
@@ -1181,6 +1185,7 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
     initialPositionGeneration = 0L
     suspendedVideoTrack = null
     deferredVideoSelectionGeneration = null
+    clearVideoReconfiguringLocked()
     pendingStopClearQueue = false
     supersededStopGeneration = 0L
     clearPlaybackTransitionAudioGuardLocked(restoreMute = false)
@@ -3107,25 +3112,39 @@ internal fun userScriptsNeedReload(currentKey: String): Boolean {
       }
   }
 
+  private val videoReconfigLock = Any()
+  private var videoReconfigSeq = 0L
   private var videoReconfigResetJob: kotlinx.coroutines.Job? = null
 
   private fun markVideoReconfiguringLocked() {
-    videoReconfigResetJob?.cancel()
-    if (!_state.value.videoReconfiguring) {
-      updateState { it.copy(videoReconfiguring = true) }
-    }
-    videoReconfigResetJob =
-      nativeEvents.launch {
-        delay(450L)
-        updateState { it.copy(videoReconfiguring = false) }
+    synchronized(videoReconfigLock) {
+      val seq = ++videoReconfigSeq
+      videoReconfigResetJob?.cancel()
+      if (!_state.value.videoReconfiguring) {
+        updateState { it.copy(videoReconfiguring = true) }
       }
+      videoReconfigResetJob =
+        nativeEvents.launch {
+          delay(450L)
+          synchronized(videoReconfigLock) {
+            if (videoReconfigSeq != seq) return@synchronized
+            videoReconfigResetJob = null
+            if (_state.value.videoReconfiguring) {
+              updateState { it.copy(videoReconfiguring = false) }
+            }
+          }
+        }
+    }
   }
 
   private fun clearVideoReconfiguringLocked() {
-    videoReconfigResetJob?.cancel()
-    videoReconfigResetJob = null
-    if (_state.value.videoReconfiguring) {
-      updateState { it.copy(videoReconfiguring = false) }
+    synchronized(videoReconfigLock) {
+      videoReconfigSeq++
+      videoReconfigResetJob?.cancel()
+      videoReconfigResetJob = null
+      if (_state.value.videoReconfiguring) {
+        updateState { it.copy(videoReconfiguring = false) }
+      }
     }
   }
 

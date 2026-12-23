@@ -77,8 +77,10 @@ fun ChangePinDialog(
         when {
           newPin.length != newLength -> errorRes = R.string.secure_folder_error_pin_incomplete
           newPin != confirmPin -> errorRes = R.string.secure_folder_error_pins_dont_match
-          preferences.isDecoyPinSet() && preferences.verifyDecoyPin(newPin) ->
+          preferences.matchesSavedDecoyPin(newPin) ->
             errorRes = R.string.vault_control_hub_decoy_pin_same_error
+          preferences.isDecoyPinSet() && newLength != preferences.decoyPinLength.get() ->
+            errorRes = R.string.vault_control_hub_decoy_pin_length_mismatch_error
           else -> {
             preferences.setPin(newPin)
             onChanged()
@@ -325,8 +327,10 @@ fun ForgotPinDialog(
         when {
           newPin.length != newLength -> errorRes = R.string.secure_folder_error_pin_incomplete
           newPin != confirmPin -> errorRes = R.string.secure_folder_error_pins_dont_match
-          preferences.isDecoyPinSet() && preferences.verifyDecoyPin(newPin) ->
+          preferences.matchesSavedDecoyPin(newPin) ->
             errorRes = R.string.vault_control_hub_decoy_pin_same_error
+          preferences.isDecoyPinSet() && newLength != preferences.decoyPinLength.get() ->
+            errorRes = R.string.vault_control_hub_decoy_pin_length_mismatch_error
           else -> {
             preferences.setPin(newPin)
             onChanged()

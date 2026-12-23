@@ -385,10 +385,13 @@ Room `rename` / `updateThumbnail` queries originally omitted `updatedAt` (preven
 ---
 
 ### Defer Surface Reattach Video Restore And Suppress Reconfig Glass Backdrop
-* **Trap:** Restoring `vid` synchronously inside the 16ms `bindSurface` native loop while `SurfaceView`/`TextureView` and bitmap caches still occupy GPU memory triggers `GL_OUT_OF_MEMORY` during rapid orientation/reattach transitions.
-* **Fix:** Trim `BitmapMemoryCaches` on `PlayerActivity.onStop` and prior to `MPVLib.attachSurface`, defer `restoreSuspendedVideoTrackLocked` via `Choreographer.getInstance().postFrameCallback`, and expose `PlaybackSessionState.videoReconfiguring` (`vo-configured`) to disable `playerKyantBackdrop` live video sampling during reconfiguration.
+* **Trap:** Restoring `vid` synchronously inside the 16ms `bindSurface` native loop while `SurfaceView`/`TextureView` and bitmap caches still occupy GPU memory triggers `GL_OUT_OF_MEMORY` during rapid orientation/reattach transitions; however, running `nativeLock.withLock` directly inside `Choreographer.postFrameCallback` blocks the main thread and violates the 150ms UI native-lock rule. Unconditional `playerSheetBackdrop()` recording and `rememberLayerBackdrop()` allocations also keep offscreen `GraphicsLayer` / `HARDWARE` snapshot buffers resident on Mali-G76 / Android 11 even when Liquid Glass or the mini player is inactive.
+* **Fix:** Trim `BitmapMemoryCaches` on `PlayerActivity.onStop` and prior to `MPVLib.attachSurface`, dispatch `restoreSuspendedVideoTrackLocked` off the main thread onto `nativeEvents` after the `Choreographer` frame callback (posting `onRendererReady` back to `surfaceCallbackHandler`), synchronize `videoReconfigResetJob` via `videoReconfigLock` and clear it on stop/destroy, trim `PlayerSheetTransitions` snapshots on `App.onTrimMemory` / `App.onLowMemory` (preserving `browserBackdrop`/`browserMini` on `TRIM_MEMORY_UI_HIDDEN`), and gate `MainActivity`'s `playerSheetBackdrop()`, `miniPlayerBackdrop`, and `PlayerControls`' `audioBackdrop`/`videoBackdrop` allocations to active usage.
 * **Protected Code Anchors (Grep Targets):**
-  * `app/src/main/java/app/gyrolet/mpvrx/ui/player/PlaybackSession.kt` :: `bindSurface`, `PlaybackSessionState`
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/player/PlaybackSession.kt` :: `bindSurface`, `PlaybackSessionState`, `markVideoReconfiguringLocked`, `clearVideoReconfiguringLocked`
+  * `app/src/main/java/app/gyrolet/mpvrx/ui/player/PlayerSheetTransition.kt` :: `trimMemory`, `recordPlayerSheet`, `playerSheetBackdrop`
+  * `app/src/main/java/app/gyrolet/mpvrx/App.kt` :: `onTrimMemory`, `onLowMemory`
+  * `app/src/main/java/app/gyrolet/mpvrx/MainActivity.kt` :: `needsSheetBackdrop`, `miniPlayerBackdrop`
   * `app/src/main/java/app/gyrolet/mpvrx/ui/player/PlayerActivity.kt` :: `onStop`
   * `app/src/main/java/app/gyrolet/mpvrx/ui/player/controls/PlayerControls.kt` :: `PlayerControls`
 
