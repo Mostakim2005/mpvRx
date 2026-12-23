@@ -14,12 +14,17 @@ import java.util.Locale
 object JavidFilenameMatcher {
   private val BRACKET_CONTENT_REGEX = Regex("""\[([^\[\]\r\n]+)]""")
   private val BRACKETED_CODE_REGEX =
-    Regex("""^[A-Za-z0-9]{2,10}-[A-Za-z0-9]{2,8}(?:-[A-Za-z0-9]{1,3})?$""")
+    Regex("""^(?:\d{2,8}-[A-Za-z]{2,8}|\d{6}-\d{2,4}|[A-Za-z0-9]{2,10}-[A-Za-z0-9]{2,8}(?:-[A-Za-z0-9]{1,3})?)$""")
+  private val NUMERIC_PREFIX_REGEX =
+    Regex("""(?<![A-Za-z0-9])(\d{2,8})[-_]([A-Za-z]{2,8})(?![A-Za-z0-9])""")
+  private val NUMERIC_PAIR_REGEX =
+    Regex("""(?<![A-Za-z0-9])(\d{6})[-_](\d{2,4})(?![A-Za-z0-9])""")
   private val ISO_DATE_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
 
   /**
    * Extracts a canonical JAVID code from [fileName], giving priority to bracketed `[VIDEO_ID]`
-   * tokens (normalized to uppercase) before falling back to [BookmarkMediaMatcher.extractJvidCode].
+   * tokens (`[ABCD-123]`, `[123-ABC]`, `[010123-123]`, `[FC2-PPV-XXXX]`, normalized to uppercase)
+   * before falling back to [BookmarkMediaMatcher.extractJvidCode] and numeric-prefix formats.
    */
   fun extractBracketedOrCanonicalCode(fileName: String?): String? {
     val raw = fileName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -27,11 +32,23 @@ object JavidFilenameMatcher {
       val token = match.groupValues[1].trim()
       if (token.isEmpty() || ISO_DATE_REGEX.matches(token)) continue
       BookmarkMediaMatcher.extractJvidCode(token)?.let { return it.uppercase(Locale.ROOT) }
+      NUMERIC_PREFIX_REGEX.find(token)?.let {
+        return "${it.groupValues[1]}-${it.groupValues[2].uppercase(Locale.ROOT)}"
+      }
+      NUMERIC_PAIR_REGEX.find(token)?.let {
+        return "${it.groupValues[1]}-${it.groupValues[2]}"
+      }
       if (BRACKETED_CODE_REGEX.matches(token) && token.any { it.isDigit() }) {
         return token.uppercase(Locale.ROOT)
       }
     }
     return BookmarkMediaMatcher.extractJvidCode(raw)?.uppercase(Locale.ROOT)
+      ?: NUMERIC_PREFIX_REGEX.find(raw)?.let {
+        "${it.groupValues[1]}-${it.groupValues[2].uppercase(Locale.ROOT)}"
+      }
+      ?: NUMERIC_PAIR_REGEX.find(raw)?.let {
+        "${it.groupValues[1]}-${it.groupValues[2]}"
+      }
   }
 
   /**

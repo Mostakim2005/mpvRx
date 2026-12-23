@@ -421,4 +421,12 @@ class UnifiedBookmarkSyncTest {
     assertTrue(modern.localStatus.vaultOpen)
     assertTrue(modern.drive?.mounted == true)
   }
+
+  @Test
+  fun javidMatcherPrioritizesBracketedStandardAndNumericPrefixFormats() {
+    assertEquals("ABCD-123", JavidFilenameMatcher.extractBracketedOrCanonicalCode("[2026-12-23] [ABCD-123] sample.mp4"))
+    assertEquals("123-ABC", JavidFilenameMatcher.extractBracketedOrCanonicalCode("[123-ABC] other-999.mp4"))
+    assertEquals("010123-123", JavidFilenameMatcher.extractBracketedOrCanonicalCode("[010123-123] studio.mp4"))
+    assertEquals("FC2-PPV-1234567", JavidFilenameMatcher.extractBracketedOrCanonicalCode("[FC2-PPV-1234567] clip.mp4"))
+  }
 }
