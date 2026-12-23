@@ -371,4 +371,54 @@ class UnifiedBookmarkSyncTest {
     assertEquals("https://missav.ws/en/mimk-232-uncensored-leak", entry.sourceUrl)
     assertNull(entry.playableUri)
   }
+
+  @Test
+  fun parseQrPayloadAcceptsUriAndJsonAndRejectsUnsafeInputs() {
+    val uriParsed =
+      PcBookmarkSyncRepository.parseQrPayload(
+        "avm://sync?url=http%3A%2F%2F192.168.0.100%3A8000&token=abc-123_XYZ",
+      )
+    assertNotNull(uriParsed)
+    assertEquals("http://192.168.0.100:8000", uriParsed!!.hubUrl)
+    assertEquals("abc-123_XYZ", uriParsed.syncToken)
+
+    val pairParsed =
+      PcBookmarkSyncRepository.parseQrPayload(
+        "avm://pair?hub_url=https%3A%2F%2Fhub.local%3A8443%2F&sync_token=tok99",
+      )
+    assertNotNull(pairParsed)
+    assertEquals("https://hub.local:8443", pairParsed!!.hubUrl)
+    assertEquals("tok99", pairParsed.syncToken)
+
+    val jsonParsed =
+      PcBookmarkSyncRepository.parseQrPayload(
+        """{"url":"http://192.168.0.55:8000/","token":"json-tok"}""",
+      )
+    assertNotNull(jsonParsed)
+    assertEquals("http://192.168.0.55:8000", jsonParsed!!.hubUrl)
+    assertEquals("json-tok", jsonParsed.syncToken)
+
+    assertNull(PcBookmarkSyncRepository.parseQrPayload("avm://sync?url=javascript%3Aalert(1)&token=x"))
+    assertNull(PcBookmarkSyncRepository.parseQrPayload("avm://sync?url=http%3A%2F%2F192.168.0.100%3A8000"))
+    assertNull(PcBookmarkSyncRepository.parseQrPayload("https://example.com"))
+    assertNull(PcBookmarkSyncRepository.parseQrPayload(""))
+  }
+
+  @Test
+  fun syncStatusResponseDecodesLegacyDriveMountedAndLocalStatus() {
+    val lenientJson = Json { ignoreUnknownKeys = true }
+    val legacy =
+      lenientJson.decodeFromString<app.gyrolet.mpvrx.repository.bookmark.SyncStatusResponse>(
+        """{"drive":{"mounted":true,"status_label":"Unlocked"},"stash":{"reachable":false,"marker_count":0}}""",
+      )
+    assertTrue(legacy.drive?.mounted == true)
+    assertTrue(legacy.localStatus.vaultOpen || legacy.drive?.mounted == true)
+
+    val modern =
+      lenientJson.decodeFromString<app.gyrolet.mpvrx.repository.bookmark.SyncStatusResponse>(
+        """{"success":true,"local_status":{"vault_open":true,"label":"Unlocked"},"drive":{"mounted":true}}""",
+      )
+    assertTrue(modern.localStatus.vaultOpen)
+    assertTrue(modern.drive?.mounted == true)
+  }
 }

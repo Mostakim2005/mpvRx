@@ -505,6 +505,7 @@ dependencies {
   implementation(libs.haze.blur)
   implementation(libs.kyant.backdrop)
   implementation(libs.kyant.shapes)
+  implementation(libs.zxing.android.embedded)
 
   // Keep both the Java API and native payloads out of the Play Store compilation classpath.
   sideloadDistributions.forEach { flavor ->

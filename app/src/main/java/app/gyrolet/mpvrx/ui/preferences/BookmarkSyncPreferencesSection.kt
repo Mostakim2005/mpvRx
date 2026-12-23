@@ -1,6 +1,7 @@
 package app.gyrolet.mpvrx.ui.preferences
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,8 @@ import app.gyrolet.mpvrx.ui.bookmarks.JavidCatalogDialog
 import app.gyrolet.mpvrx.ui.bookmarks.SyncProgressBanner
 import app.gyrolet.mpvrx.ui.icons.Icon
 import app.gyrolet.mpvrx.ui.icons.Icons
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -184,6 +187,40 @@ internal fun BookmarkSyncConfigDialog(
   var showJavidCatalog by remember { mutableStateOf(false) }
   val syncProgress by syncRepo.syncProgress.collectAsStateWithLifecycle()
 
+  val qrScanLauncher =
+    rememberLauncherForActivityResult(ScanContract()) { result ->
+      val contents = result.contents ?: return@rememberLauncherForActivityResult
+      val parsed = PcBookmarkSyncRepository.parseQrPayload(contents)
+      if (parsed == null) {
+        isError = true
+        statusText = context.getString(R.string.bookmark_sync_qr_invalid)
+        return@rememberLauncherForActivityResult
+      }
+      val cleanUrl = BookmarkSyncPreferences.normalizeHubUrl(parsed.hubUrl)
+      val isUsb = PcBookmarkSyncRepository.isLoopbackUrl(cleanUrl)
+      urlInput = cleanUrl
+      tokenInput = parsed.syncToken
+      usbMode = isUsb
+      prefs.hubUrl.set(cleanUrl)
+      prefs.syncToken.set(parsed.syncToken)
+      prefs.usbModeEnabled.set(isUsb)
+      busy = true
+      isError = false
+      statusText = "Paired — testing connection…"
+      scope.launch {
+        syncRepo
+          .testConnection(cleanUrl, parsed.syncToken, usbMode = isUsb)
+          .onSuccess { msg ->
+            isError = false
+            statusText = msg
+          }.onFailure { err ->
+            isError = true
+            statusText = err.message ?: "Connection failed"
+          }
+        busy = false
+      }
+    }
+
   JavidCatalogDialog(
     isOpen = showJavidCatalog,
     syncRepository = syncRepo,
@@ -218,7 +255,32 @@ internal fun BookmarkSyncConfigDialog(
         ) {
           OutlinedButton(
             enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f),
+            onClick = {
+              val options =
+                ScanOptions().apply {
+                  setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                  setPrompt(context.getString(R.string.bookmark_sync_qr_prompt))
+                  setBeepEnabled(false)
+                  setOrientationLocked(false)
+                }
+              qrScanLauncher.launch(options)
+            },
+          ) {
+            Icon(
+              imageVector = Icons.RoundedFilled.CameraAlt,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Text(
+              text = "  ${stringResource(R.string.bookmark_sync_scan_qr)}",
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          OutlinedButton(
+            enabled = !busy,
+            modifier = Modifier.weight(1f),
             onClick = {
               busy = true
               isError = false
@@ -242,7 +304,11 @@ internal fun BookmarkSyncConfigDialog(
               }
             },
           ) {
-            Text(stringResource(R.string.bookmark_sync_find_pc), maxLines = 1)
+            Text(
+              text = stringResource(R.string.bookmark_sync_find_pc),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
         Row(

@@ -61,6 +61,7 @@ kyant-shapes = "1.2.1"
 androidsvg = "1.4"
 measureAndroid = "0.22.0"
 measureGradle = "0.14.0"
+zxingAndroidEmbedded = "4.3.0"
 
 [libraries]
 androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
@@ -153,6 +154,7 @@ telephoto-zoomable = { module = "me.saket.telephoto:zoomable", version.ref = "te
 haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 kyant-backdrop = { module = "io.github.kyant0:backdrop-android", version.ref = "kyant" }
 kyant-shapes = { module = "io.github.kyant0:shapes-android", version.ref = "kyant-shapes" }
+zxing-android-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxingAndroidEmbedded" }
 
 [bundles]
 koin = ["koin-core", "koin-android", "koin-compose", "koin-viewmodel"]

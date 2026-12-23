@@ -49,11 +49,15 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -156,6 +160,12 @@ data class SyncLocalDriveStatusDto(
 )
 
 @Serializable
+data class SyncDriveStatusDto(
+  val mounted: Boolean = false,
+  @SerialName("status_label") val statusLabel: String = "",
+)
+
+@Serializable
 data class SyncStashStatusDto(
   val reachable: Boolean = false,
   @SerialName("marker_count") val markerCount: Int = 0,
@@ -165,7 +175,13 @@ data class SyncStashStatusDto(
 data class SyncStatusResponse(
   val success: Boolean = false,
   @SerialName("local_status") val localStatus: SyncLocalDriveStatusDto = SyncLocalDriveStatusDto(),
+  val drive: SyncDriveStatusDto? = null,
   val stash: SyncStashStatusDto = SyncStashStatusDto(),
+)
+
+data class BookmarkSyncQrPayload(
+  val hubUrl: String,
+  val syncToken: String,
 )
 
 @Serializable
@@ -636,7 +652,8 @@ class PcBookmarkSyncRepository(
             resp.body.string()
           }
         val status = json.decodeFromString<SyncStatusResponse>(body)
-        val vaultMsg = if (status.localStatus.vaultOpen) "Vault open" else "Vault locked"
+        val isVaultOpen = status.localStatus.vaultOpen || status.drive?.mounted == true
+        val vaultMsg = if (isVaultOpen) "Vault open" else "Vault locked"
         val stashMsg =
           if (status.stash.reachable) "Stash OK (${status.stash.markerCount} markers)" else "Stash offline"
         "$vaultMsg • $stashMsg"
@@ -1811,6 +1828,55 @@ class PcBookmarkSyncRepository(
     fun formatIsoUtc(epochMs: Long): String {
       val safeMs = epochMs.coerceAtLeast(0L)
       return DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(safeMs).atOffset(ZoneOffset.UTC))
+    }
+
+    internal fun parseQrPayload(raw: String?): BookmarkSyncQrPayload? {
+      val trimmed = raw?.trim().orEmpty()
+      if (trimmed.isEmpty()) return null
+
+      var rawUrl: String? = null
+      var rawToken: String? = null
+
+      if (trimmed.startsWith("avm://", ignoreCase = true)) {
+        val queryIdx = trimmed.indexOf('?')
+        if (queryIdx == -1 || queryIdx == trimmed.lastIndex) return null
+        val routePart = trimmed.substring(6, queryIdx).trimEnd('/').lowercase()
+        if (routePart != "sync" && routePart != "pair") return null
+        val query = trimmed.substring(queryIdx + 1)
+        for (pair in query.split('&')) {
+          val eqIdx = pair.indexOf('=')
+          if (eqIdx <= 0) continue
+          val key = runCatching { URLDecoder.decode(pair.substring(0, eqIdx), "UTF-8") }.getOrNull()?.lowercase()
+          val value = runCatching { URLDecoder.decode(pair.substring(eqIdx + 1), "UTF-8") }.getOrNull()
+          when (key) {
+            "url", "hub_url" -> rawUrl = value
+            "token", "sync_token" -> rawToken = value
+          }
+        }
+      } else if (trimmed.startsWith("{")) {
+        val obj = runCatching { Json.parseToJsonElement(trimmed) as? JsonObject }.getOrNull() ?: return null
+        rawUrl =
+          obj["url"]?.jsonPrimitive?.contentOrNull
+            ?: obj["hub_url"]?.jsonPrimitive?.contentOrNull
+        rawToken =
+          obj["token"]?.jsonPrimitive?.contentOrNull
+            ?: obj["sync_token"]?.jsonPrimitive?.contentOrNull
+      } else {
+        return null
+      }
+
+      val cleanUrl = rawUrl?.trim()?.trimEnd('/').orEmpty()
+      val cleanToken = rawToken?.trim().orEmpty()
+      if (cleanUrl.isEmpty() || cleanToken.isEmpty()) return null
+      if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+        !cleanUrl.startsWith("https://", ignoreCase = true)
+      ) {
+        return null
+      }
+      val hasHost =
+        runCatching { !URI(cleanUrl).host.isNullOrBlank() }.getOrDefault(false)
+      if (!hasHost) return null
+      return BookmarkSyncQrPayload(hubUrl = cleanUrl, syncToken = cleanToken)
     }
 
     internal fun isLoopbackUrl(baseUrl: String): Boolean {

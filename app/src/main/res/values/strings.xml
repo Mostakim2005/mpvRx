@@ -2705,8 +2705,11 @@
   <string name="bookmark_sync_test_button">Test connection</string>
   <string name="bookmark_sync_now_button">Sync bookmarks now</string>
   <string name="bookmark_sync_find_pc">Find PC (Wi-Fi)</string>
-  <string name="bookmark_sync_usb_mode">Use USB cable (ADB reverse)</string>
-  <string name="bookmark_sync_usb_hint">Connect USB with ADB debugging and run enable-usb-sync.bat on PC (uses http://127.0.0.1:8000)</string>
+  <string name="bookmark_sync_scan_qr">Scan QR</string>
+  <string name="bookmark_sync_qr_prompt">Point camera at the QR code in AV Manager Settings</string>
+  <string name="bookmark_sync_qr_invalid">QR code is not a valid AV Manager pairing code</string>
+  <string name="bookmark_sync_usb_mode">Use ADB reverse (USB or Wireless ADB)</string>
+  <string name="bookmark_sync_usb_hint">Works over USB or Wireless ADB after running enable-wireless-adb-sync.bat / enable-usb-sync.bat (or Enable ADB Reverse in AV Manager Settings). Uses http://127.0.0.1:8000.</string>
   <string name="bookmark_sync_found_pc">Found PC Hub at %1$s</string>
   <string name="bookmark_sync_not_found">No AV Manager found on Wi-Fi or USB. Run allow-lan-firewall.bat on PC or enter IP manually.</string>
   <string name="bookmark_gallery_auto_match">Auto-match videos</string>
