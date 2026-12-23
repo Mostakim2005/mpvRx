@@ -1135,7 +1135,7 @@ internal fun BookmarkSplitPanel(
                   bookmark = bookmark,
                   positionSeconds = posSec,
                   selected = isSelected,
-                  compactLabels = cols >= 3,
+                  compactLabels = cardCount >= 5,
                   tagNames = tagsFor(bookmark),
                   isSecure = isSecureScope,
                   onClick = { onCardClick(bookmark) },
